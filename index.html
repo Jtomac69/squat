@@ -52,10 +52,18 @@ button.on{background:#1d6b45}
 #big .tt{display:block;font-size:.17em;font-weight:800;color:#eef2f6;-webkit-text-stroke:0;margin-top:.15em;white-space:nowrap;letter-spacing:0}
 #big .tt b{font-weight:800}#big .tt .ok{color:#1fbf6a}#big .tt .ko{color:#ffb020}
 /* barra del ritmo */
-#tempo{position:fixed;z-index:2;left:10px;right:10px;top:calc(env(safe-area-inset-top) + 82px);height:30px;border-radius:8px;overflow:hidden;display:none;background:#24303c}
-#tempo .seg{position:absolute;top:0;bottom:0;opacity:.55}
-#tempo .cur{position:absolute;top:0;bottom:0;width:4px;margin-left:-2px;background:#fff;box-shadow:0 0 6px #000}
-#tempo .lab{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-weight:800;font-size:16px;text-shadow:0 1px 3px #000;font-variant-numeric:tabular-nums}
+#tempo{position:fixed;z-index:2;left:8px;right:8px;top:calc(env(safe-area-inset-top) + 78px);display:none;padding:4px 10px 8px;border-radius:14px;background:rgba(11,15,20,.62)}
+#tempo .row{display:flex;justify-content:space-between;align-items:baseline;font-weight:900;line-height:1;text-shadow:0 2px 6px #000;font-variant-numeric:tabular-nums}
+#tph{font-size:clamp(44px,11vmin,100px);letter-spacing:.02em}
+#tcd{font-size:clamp(52px,13vmin,120px)}
+#tempo .bar{position:relative;height:clamp(22px,5vmin,44px);margin-top:4px;border-radius:10px;overflow:hidden;background:#24303c}
+#tfill{position:absolute;inset:0;transform-origin:left;transform:scaleX(0)}
+#tticks{position:absolute;inset:0}
+#tticks i{position:absolute;top:0;bottom:0;width:3px;margin-left:-1.5px;background:rgba(11,15,20,.85)}
+#tempo .cyc{position:relative;height:9px;margin-top:6px;border-radius:5px;overflow:hidden;background:#24303c}
+#tempo .seg{position:absolute;top:0;bottom:0;opacity:.6}
+#tcur{position:absolute;top:0;bottom:0;width:4px;margin-left:-2px;background:#fff}
+#edge{position:fixed;inset:0;z-index:1;pointer-events:none;border:10px solid transparent;transition:border-color .12s}
 .set{display:grid;grid-template-columns:repeat(5,auto);gap:6px 8px;align-items:end;justify-content:center;font-size:12px;color:var(--mut)}
 .set label{display:flex;flex-direction:column;gap:3px;align-items:center}
 .set input{width:62px;font:600 18px system-ui;text-align:center;background:#22303d;color:var(--ink);border:0;border-radius:10px;min-height:40px}
@@ -98,6 +106,7 @@ select{font:16px system-ui;background:#22303d;color:var(--ink);border:0;border-r
   <div class="phase" id="phase">ALTO</div>
   <div class="fps" id="fps"></div>
 </div>
+<div id="edge"></div>
 <div id="tempo"></div>
 <div id="big"></div>
 <div id="warn"></div>
@@ -153,7 +162,7 @@ function fppa(hip,knee,ank,midX){
 
 // ---------------- analizzatore (port di SquatAnalyzer) ----------------
 class SquatAnalyzer{
-  constructor(){this.thigh=[];this.state="ALTO";this.reps=0;this.rep=null;this.report=[];this.rows=[];this.ema=null;}
+  constructor(){this.thigh=[];this.state="ALTO";this.reps=0;this.rep=null;this.pend=null;this.hist=[];this.report=[];this.rows=[];this.ema=null;this.tMiss=[];this.lastTempoSay=-9;}
   smooth(P){ if(!this.ema){this.ema=P.map(p=>p.slice());return this.ema;}
     for(let i=0;i<P.length;i++){this.ema[i][0]=.6*this.ema[i][0]+.4*P[i][0];this.ema[i][1]=.6*this.ema[i][1]+.4*P[i][1];}
     return this.ema; }
@@ -182,14 +191,14 @@ class SquatAnalyzer{
   }
   machine(m,t){
     const d=m.depth;
-    if(this.state==="ALTO" && d>DEPTH_TOP) this.tTop=t;      // ultimo istante in piedi: inizio vero della discesa
+    this.hist.push([t,d]); while(this.hist[0][0]<t-20) this.hist.shift();
+    if(this.pend && (t-this.pend.t80>=.7 || d<DEPTH_START)) this.finish(t);
     if(this.state==="ALTO" && d<DEPTH_START){
       this.state="DISCESA";
-      const t0=this.tTop??t; this.rep={t0,tb:t,traj:[],rest:this.tEnd!=null?Math.max(0,t0-this.tEnd):null,min:d,fl:-99,fr:-99,ka:9,tilt:0,tiltS:0,shift:0,stance:m.stance};
+      this.rep={t65:t,tb:t,min:d,fl:-99,fr:-99,ka:9,tilt:0,tiltS:0,shift:0,stance:m.stance};
     }
     const r=this.rep;
     if((this.state==="DISCESA"||this.state==="SALITA") && r){
-      r.traj.push([t,d]);
       if(d<r.min){r.min=d;r.tb=t;this.state="DISCESA";}
       else if(d>r.min+.08) this.state="SALITA";
       if(d<DEPTH_START){
@@ -198,11 +207,35 @@ class SquatAnalyzer{
         if(Math.abs(m.shift)>=Math.abs(r.shift)) r.shift=m.shift;
       }
       if(d>DEPTH_TOP){
-        r.t1=t; this.tEnd=t; this.state="ALTO";
-        if(r.min<DEPTH_START-.1){this.reps++;this.evaluate(r);}
+        this.state="ALTO";
+        if(r.min<DEPTH_START-.1){r.t80=t;this.pend=r;}   // chiusa 0,7 s dopo, quando è di nuovo in piedi
         this.rep=null;
       }
     }
+  }
+  // Fasi ricostruite a posteriori sulla traiettoria della profondità. Un movimento fluido parte e arriva lento,
+  // quindi le soglie vicino a inizio/fine tagliano tempo. Si misurano gli attraversamenti al 10% e al 90%
+  // dell'escursione (robusti al rumore) e si stima la durata intera: D = (t90 - t10) / 0.62
+  // (0.51 minimum-jerk, ~0.65-0.70 velocità costante con brevi rampe, 0.80 velocità costante pura).
+  // Versione precedente: inizio discesa a profondità 0.80 (coscia già a ~37°) -> discesa letta ~40% più corta.
+  finish(now){
+    const r=this.pend; this.pend=null;
+    const H=this.hist, win=(a,b)=>H.filter(p=>p[0]>=a&&p[0]<=b);
+    const cross=(pts,lv,down,first)=>{           // tempo (interpolato) in cui la curva attraversa il livello lv
+      let res=null;
+      for(let i=1;i<pts.length;i++){ const [t0,d0]=pts[i-1],[t1,d1]=pts[i];
+        if(down?(d0>lv&&d1<=lv):(d0<lv&&d1>=lv)){ res=t0+(t1-t0)*(d0-lv)/((d0-d1)||1e-9); if(first) break; } }
+      return res; };
+    const K=.62, E=(1-K)/2;
+    const pre=win(Math.max(this.lastFin??-1e9,r.t65-6),r.tb);
+    const B0=Math.max(DEPTH_TOP,...pre.map(p=>p[1])), R0=Math.max(B0-r.min,.2);
+    const d10=cross(pre,B0-.1*R0,true,false)??r.t65, d90=cross(win(d10,r.tb+.01),B0-.9*R0,true,true)??r.tb;
+    const Dd=Math.max(0,d90-d10)/K, dS=d10-E*Dd, dE=d90+E*Dd;
+    const post=win(r.tb,now), B1=Math.max(DEPTH_TOP,...post.map(p=>p[1])), R1=Math.max(B1-r.min,.2);
+    const u90=cross(post,r.min+.9*R1,false,true)??r.t80, u10=cross(win(r.tb,u90),r.min+.1*R1,false,false)??r.tb;
+    const Du=Math.max(0,u90-u10)/K, uS=u10-E*Du, uE=u90+E*Du;
+    r.td=Dd; r.tu=Du; r.th=Math.max(0,uS-dE); r.rest=this.tEnd!=null?Math.max(0,dS-this.tEnd):null;
+    this.tEnd=uE; this.lastFin=now; this.reps++; this.evaluate(r);
   }
   evaluate(r){
     const msgs=[]; let score=100, say=[];
@@ -216,14 +249,15 @@ class SquatAnalyzer{
     if(r.tilt>HIP_TILT_WARN){msgs.push([`Bacino inclinato ${r.tilt.toFixed(0)}° (anca ${r.tiltS>0?"sx":"dx"} più bassa)`,0]);score-=10;}
     if(Math.abs(r.shift)>SHIFT_WARN){const s=r.shift>0?"sinistra":"destra";msgs.push([`Carico spostato a ${s}`,0]);score-=10;say.push(`carico a ${s}`);}
     if(r.stance<STANCE_MIN||r.stance>STANCE_MAX){msgs.push([`Larghezza piedi insolita (${r.stance.toFixed(2)}× spalle)`,0]);score-=5;}
-    // fermo in basso = tempo entro 0.06 (coscia normalizzata) dal punto più basso
-    const band=r.min+.06, inB=r.traj.filter(([,dd])=>dd<=band);
-    const tIn=inB.length?inB[0][0]:r.tb, tOut=inB.length?inB[inB.length-1][0]:r.tb;
-    const td=tIn-r.t0, th=tOut-tIn, tu=r.t1-tOut;
+    const td=r.td, th=r.th, tu=r.tu;
     msgs.push([`Tempo: discesa ${td.toFixed(1)} s, basso ${th.toFixed(1)} s, salita ${tu.toFixed(1)} s${r.rest!=null?`, pausa ${r.rest.toFixed(1)} s`:""}`,td>=1?1:2]);
-    const T=cfg.tempo, off=(a,b)=>b>0&&Math.abs(a-b)>Math.max(.5,.3*b);
-    if(T.on){ if(off(td,T.down)) say.push(td<T.down?"scendi più lento":"scendi più veloce");
-              else if(off(tu,T.up)) say.push(tu<T.up?"sali più lento":"sali più veloce"); }
+    // correzione del ritmo a voce: solo se fuori di oltre 35% (min 0,6 s) per 2 rep di fila nello stesso verso, max 1 ogni 3 rep
+    const T=cfg.tempo, dev=(a,b)=>b>0&&Math.abs(a-b)>Math.max(.6,.35*b)?Math.sign(a-b):0;
+    const miss={d:dev(td,T.down),u:dev(tu,T.up)}; this.tMiss.push(miss); const pm=this.tMiss[this.tMiss.length-2];
+    if(T.on && pm && this.reps-this.lastTempoSay>=3){
+      if(miss.d&&miss.d===pm.d){say.push(miss.d<0?"scendi più lento":"scendi più veloce");this.lastTempoSay=this.reps;}
+      else if(miss.u&&miss.u===pm.u){say.push(miss.u<0?"sali più lento":"sali più veloce");this.lastTempoSay=this.reps;}
+    }
     if(msgs.length===2 && msgs[0][1]===1) msgs.unshift(["Esecuzione corretta",1]);
     score=Math.max(score,0);
     this.report=[[`Rep ${this.reps} · punteggio ${score}`,score>=80?1:0],...msgs];
@@ -250,7 +284,7 @@ function renderReport(rep){
 }
 let bigT=null;
 function showBig(n,score,t){
-  const b=$("big"), T=cfg.tempo, f=(v,tg,sym)=>`<b class="${T.on&&tg>0?(Math.abs(v-tg)<=Math.max(.5,.3*tg)?"ok":"ko"):""}">${sym}${v.toFixed(1)}</b>`;
+  const b=$("big"), T=cfg.tempo, f=(v,tg,sym)=>`<b class="${T.on&&tg>0?(Math.abs(v-tg)<=Math.max(.6,.35*tg)?"ok":"ko"):""}">${sym}${v.toFixed(1)}</b>`;
   b.innerHTML=`${n}${cfg.reps>0?`<span class="of">/${cfg.reps}</span>`:""}`+
     (t?`<span class="tt">${f(t[0],T.down,"↓")}&nbsp; ${f(t[1],T.hold,"▪")}&nbsp; ${f(t[2],T.up,"↑")}</span>`:"");
   b.className="";
@@ -420,36 +454,49 @@ function readCfg(){
   try{localStorage.setItem("squat_cfg",JSON.stringify({reps:cfg.reps,...cfg.tempo}));}catch(e){}
 }
 // metronomo: GIÙ -> BASSO -> SU -> PAUSA, parte a fine calibrazione con 3 s di preparazione
-function beep(f,ms){ if(!voiceOn) return; try{
+function beep(f,ms,gain=.25){ if(!voiceOn) return; try{
   const actx=audio.ctx; if(!actx) return; if(actx.state!=="running") actx.resume().catch(()=>{});
   const o=actx.createOscillator(), g=actx.createGain(); o.frequency.value=f; o.connect(g); g.connect(actx.destination);
-  const t=actx.currentTime; g.gain.setValueAtTime(.25,t); g.gain.exponentialRampToValueAtTime(.001,t+ms/1000); o.start(t); o.stop(t+ms/1000);
+  const t=actx.currentTime; g.gain.setValueAtTime(gain,t); g.gain.exponentialRampToValueAtTime(.001,t+ms/1000); o.start(t); o.stop(t+ms/1000);
 }catch(e){} }
 const tempo={
-  t0:null, state:"off", lastPh:-1, msg:"",
-  phases(){const T=cfg.tempo;return [["GIÙ",T.down,"#ff8c00",660],["BASSO",T.hold,"#ff4d4d",440],["SU",T.up,"#2f8cff",880],["PAUSA",T.rest,"#6b7886",0]].filter(p=>p[1]>0);},
+  // metronomo visivo: fase grande + conto alla rovescia + barra che si riempie (tacche = secondi) + bordo schermo colorato
+  t0:null, state:"off", lastPh:-1, lastSec:-1,
+  phases(){const T=cfg.tempo;return [["GIÙ",T.down,"#ff8c00",660],["FERMO",T.hold,"#ff4d4d",440],["SU",T.up,"#2f8cff",880],["PAUSA",T.rest,"#8a97a5",0]].filter(p=>p[1]>0);},
   build(){
-    const el=$("tempo"); el.innerHTML=""; const ph=this.phases(), tot=ph.reduce((a,p)=>a+p[1],0); let x=0;
-    for(const [,d,c] of ph){const s=document.createElement("div");s.className="seg";s.style.left=(100*x/tot)+"%";s.style.width=(100*d/tot)+"%";s.style.background=c;el.appendChild(s);x+=d;}
-    el.insertAdjacentHTML("beforeend",'<div class="cur" id="tcur"></div><div class="lab" id="tlab"></div>');
+    const ph=this.phases(), tot=ph.reduce((a,p)=>a+p[1],0); let x=0, segs="";
+    for(const [,d,c] of ph){segs+=`<div class="seg" style="left:${100*x/tot}%;width:${100*d/tot}%;background:${c}"></div>`;x+=d;}
+    $("tempo").innerHTML=`<div class="row"><span id="tph"></span><span id="tcd"></span></div>
+      <div class="bar"><div id="tfill"></div><div id="tticks"></div></div><div class="cyc">${segs}<div id="tcur"></div></div>`;
   },
-  reset(){this.t0=null;this.state=cfg.tempo.on&&stream?"wait":"off";this.lastPh=-1;
-    $("tempo").style.display=this.state==="off"?"none":"block"; if(this.state!=="off"){this.build();$("tlab").textContent="Calibrazione…";$("tcur").style.left="0";}},
-  stop(msg){this.state="done";$("tlab").textContent=msg;$("tcur").style.display="none";},
+  show(name,cd,col,frac,dur){
+    $("tph").textContent=name; $("tph").style.color=col; $("tcd").textContent=cd; $("tcd").style.color=col;
+    const f=$("tfill"); f.style.background=col; f.style.transform=`scaleX(${Math.min(1,Math.max(0,frac))})`;
+    $("edge").style.borderColor=col;
+    if(dur!==this.tdur){this.tdur=dur; let h=""; for(let k=1;k<dur;k++) h+=`<i style="left:${100*k/dur}%"></i>`; $("tticks").innerHTML=h;}
+  },
+  reset(){this.t0=null;this.state=cfg.tempo.on&&stream?"wait":"off";this.lastPh=-1;this.tdur=null;$("edge").style.borderColor="transparent";
+    $("tempo").style.display=this.state==="off"?"none":"block"; if(this.state!=="off"){this.build();this.show("CALIBRAZIONE","","#9aa7b4",0,0);}},
+  stop(msg){this.state="done";this.show(msg,"","#1fbf6a",1,0);setTimeout(()=>{$("edge").style.borderColor="transparent";},1500);},
   tick(now,calibrated){
     if(this.state==="off"||this.state==="done") return;
     if(this.state==="wait"){ if(!calibrated) return; this.state="prep"; this.t0=now+3; }
-    const el=$("tlab"), cur=$("tcur");
-    if(now<this.t0){const c=Math.ceil(this.t0-now); el.textContent=`Pronti… ${c}`; cur.style.left="0";
+    if(now<this.t0){const c=Math.ceil(this.t0-now); this.show("PRONTI",c,"#eef2f6",1-(this.t0-now)/3,3);
       if(c!==this.lastPh){this.lastPh=c;beep(520,90);} return;}
     if(this.state==="prep"){this.state="run";this.lastPh=-1;coach.go();}
     const ph=this.phases(), tot=ph.reduce((a,p)=>a+p[1],0), x=(now-this.t0)%tot; let acc=0;
-    for(let i=0;i<ph.length;i++){ if(x<acc+ph[i][1]){
-        cur.style.left=(100*x/tot)+"%"; el.textContent=`${ph[i][0]} ${(acc+ph[i][1]-x).toFixed(1)}`;
-        if(i!==this.lastPh){this.lastPh=i; if(ph[i][3]) beep(ph[i][3],120);}
-        break; } acc+=ph[i][1]; }
+    for(let i=0;i<ph.length;i++){ const [name,dur,col,f]=ph[i];
+      if(x<acc+dur){
+        const el=x-acc, rem=dur-el, sec=Math.floor(el);
+        this.show(name,Math.ceil(rem-1e-6),col,el/dur,dur);
+        const cur=$("tcur"); if(cur) cur.style.left=(100*x/tot)+"%";
+        if(i!==this.lastPh){this.lastPh=i;this.lastSec=0; if(f) beep(f,150,.3);}
+        else if(sec!==this.lastSec){this.lastSec=sec; beep(1000,35,.08);}   // tic leggero ogni secondo
+        break; }
+      acc+=dur; }
   }
 };
+
 
 // ---------------- motivazione vocale (offline, speechSynthesis) ----------------
 const coach={

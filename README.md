@@ -12,8 +12,13 @@ dall'icona in Home funziona anche in modalità aereo.
 - FPPA per ginocchio (valgismo > 10°, Munro et al. 2012), rapporto ginocchia/caviglie, inclinazione bacino,
   spostamento laterale del carico, larghezza piedi, tempi discesa/salita, punteggio per ripetizione
 - All'avvio: numero di ripetizioni della serie e ritmo (discesa / fermo in basso / salita / pausa in piedi, secondi; ricordati sul telefono)
-- **Barra del ritmo** in alto: cursore che scorre sulle 4 fasi colorate con bip a ogni cambio; parte dopo la calibrazione (3 s di preparazione), si ferma a serie completata
-- Sotto il numero grande: tempi reali della rep (↓ discesa, ▪ basso, ↑ salita), verdi se entro ±30% (min 0,5 s) dal ritmo impostato, gialli se fuori; la voce dice "scendi più lento" ecc.
+- **Metronomo visivo** in alto, leggibile a 3 m: fase grande (GIÙ / FERMO / SU / PAUSA) col suo colore, conto alla rovescia in secondi,
+  barra che si riempie con una tacca per secondo, mini-barra dell'intero ciclo e **bordo dello schermo** del colore della fase.
+  Bip a ogni cambio di fase e tic leggero a ogni secondo. Parte dopo la calibrazione (3 s "PRONTI"), si ferma a serie completata
+- Sotto il numero grande: tempi reali della rep (↓ discesa, ▪ basso, ↑ salita), verdi se entro ±35% (min 0,6 s) dal ritmo impostato, gialli se fuori.
+  La voce corregge il ritmo solo se è fuori per 2 rep di fila nello stesso verso, al massimo una volta ogni 3 rep.
+- Misura dei tempi: attraversamenti al 10% e 90% dell'escursione della profondità, durata stimata come (t90−t10)/0,62
+  (i movimenti fluidi partono e arrivano lenti; profilo minimum-jerk → −15%, velocità costante con rampe → +5/+15%)
 - Numero della ripetizione **grande al centro** a ogni squat completato (es. 7/10; verde ≥ 80 punti, rosso sotto), poi resta tenue
 - Voce in italiano (numero della rep + 1-2 correzioni), schermo sempre acceso (Wake Lock)
 - **Motivazione vocale** (tasto "Motiva", offline): frasi varie sulle rep buone (non a ogni rep, mai la stessa due volte di fila),
