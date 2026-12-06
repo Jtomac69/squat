@@ -11,9 +11,14 @@ dall'icona in Home funziona anche in modalità aereo.
 - Ripetizioni (ALTO → DISCESA → SALITA), profondità normalizzata sulla coscia (auto-calibrata: 2 s in piedi fermo)
 - FPPA per ginocchio (valgismo > 10°, Munro et al. 2012), rapporto ginocchia/caviglie, inclinazione bacino,
   spostamento laterale del carico, larghezza piedi, tempi discesa/salita, punteggio per ripetizione
+- All'avvio: numero di ripetizioni della serie e ritmo (discesa / fermo in basso / salita / pausa in piedi, secondi; ricordati sul telefono)
+- **Barra del ritmo** in alto: cursore che scorre sulle 4 fasi colorate con bip a ogni cambio; parte dopo la calibrazione (3 s di preparazione), si ferma a serie completata
+- Sotto il numero grande: tempi reali della rep (↓ discesa, ▪ basso, ↑ salita), verdi se entro ±30% (min 0,5 s) dal ritmo impostato, gialli se fuori; la voce dice "scendi più lento" ecc.
+- Numero della ripetizione **grande al centro** a ogni squat completato (es. 7/10; verde ≥ 80 punti, rosso sotto), poi resta tenue
 - Voce in italiano (numero della rep + 1-2 correzioni), schermo sempre acceso (Wake Lock)
 - Camera frontale (specchiata) o posteriore; in alternativa analisi di un video della Galleria
-- Export CSV (foglio di condivisione iOS)
+- Export CSV (foglio di condivisione iOS), con tempi discesa/basso/salita/pausa
+- **Nessun video viene registrato o salvato**: i fotogrammi sono analizzati al volo in memoria e scartati; restano solo i numeri (CSV su richiesta) e le impostazioni (localStorage)
 - Scheletro: testa = cerchio sul naso, collo naso → centro spalle, niente occhi/orecchie,
   lato sinistro arancio, destro blu; ginocchio verde/rosso secondo il FPPA, linea tratteggiata anca-caviglia
 

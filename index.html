@@ -48,6 +48,17 @@ button.on{background:#1d6b45}
 #big.pop{opacity:.95;transform:translate(-50%,-50%) scale(1);transition:opacity .1s,transform .25s cubic-bezier(.2,1.6,.4,1)}
 #big.dim{opacity:.22;transform:translate(-50%,-50%) scale(1)}
 #big.g{color:#1fbf6a}#big.b{color:#ff4d4d}
+#big .of{font-size:.3em;color:var(--mut);-webkit-text-stroke:0}
+#big .tt{display:block;font-size:.17em;font-weight:800;color:#eef2f6;-webkit-text-stroke:0;margin-top:.15em;white-space:nowrap;letter-spacing:0}
+#big .tt b{font-weight:800}#big .tt .ok{color:#1fbf6a}#big .tt .ko{color:#ffb020}
+/* barra del ritmo */
+#tempo{position:fixed;z-index:2;left:10px;right:10px;top:calc(env(safe-area-inset-top) + 82px);height:30px;border-radius:8px;overflow:hidden;display:none;background:#24303c}
+#tempo .seg{position:absolute;top:0;bottom:0;opacity:.55}
+#tempo .cur{position:absolute;top:0;bottom:0;width:4px;margin-left:-2px;background:#fff;box-shadow:0 0 6px #000}
+#tempo .lab{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-weight:800;font-size:16px;text-shadow:0 1px 3px #000;font-variant-numeric:tabular-nums}
+.set{display:grid;grid-template-columns:repeat(5,auto);gap:6px 8px;align-items:end;justify-content:center;font-size:12px;color:var(--mut)}
+.set label{display:flex;flex-direction:column;gap:3px;align-items:center}
+.set input{width:62px;font:600 18px system-ui;text-align:center;background:#22303d;color:var(--ink);border:0;border-radius:10px;min-height:40px}
 select{font:16px system-ui;background:#22303d;color:var(--ink);border:0;border-radius:10px;min-height:40px;padding:0 8px}
 #warn{position:fixed;z-index:3;left:50%;top:45%;transform:translate(-50%,-50%);padding:8px 14px;border-radius:10px;background:rgba(190,40,40,.9);font-weight:700;display:none;text-align:center}
 </style>
@@ -63,6 +74,14 @@ select{font:16px system-ui;background:#22303d;color:var(--ink);border:0;border-r
       <option value="heavy">Heavy (preciso, lento)</option>
     </select>
   </label>
+  <div class="set">
+    <label>Ripetizioni<input id="s_reps" type="number" inputmode="numeric" min="0" max="99" step="1" value="10"></label>
+    <label>Discesa s<input id="s_down" type="number" inputmode="decimal" min="0" max="10" step="0.5" value="3"></label>
+    <label>Basso s<input id="s_hold" type="number" inputmode="decimal" min="0" max="10" step="0.5" value="1"></label>
+    <label>Salita s<input id="s_up" type="number" inputmode="decimal" min="0" max="10" step="0.5" value="2"></label>
+    <label>Pausa s<input id="s_rest" type="number" inputmode="decimal" min="0" max="20" step="0.5" value="1"></label>
+  </div>
+  <p style="font-size:12px">Ripetizioni 0 = serie libera. Tempi tutti a 0 = nessuna barra del ritmo.</p>
   <button id="go">Avvia camera</button>
   <label class="btn" for="file">Oppure analizza un video</label>
   <div id="msg"></div>
@@ -78,6 +97,7 @@ select{font:16px system-ui;background:#22303d;color:var(--ink);border:0;border-r
   <div class="phase" id="phase">ALTO</div>
   <div class="fps" id="fps"></div>
 </div>
+<div id="tempo"></div>
 <div id="big"></div>
 <div id="warn"></div>
 <div class="bot">
@@ -159,12 +179,14 @@ class SquatAnalyzer{
   }
   machine(m,t){
     const d=m.depth;
+    if(this.state==="ALTO" && d>DEPTH_TOP) this.tTop=t;      // ultimo istante in piedi: inizio vero della discesa
     if(this.state==="ALTO" && d<DEPTH_START){
       this.state="DISCESA";
-      this.rep={t0:t,tb:t,min:d,fl:-99,fr:-99,ka:9,tilt:0,tiltS:0,shift:0,stance:m.stance};
+      const t0=this.tTop??t; this.rep={t0,tb:t,traj:[],rest:this.tEnd!=null?Math.max(0,t0-this.tEnd):null,min:d,fl:-99,fr:-99,ka:9,tilt:0,tiltS:0,shift:0,stance:m.stance};
     }
     const r=this.rep;
     if((this.state==="DISCESA"||this.state==="SALITA") && r){
+      r.traj.push([t,d]);
       if(d<r.min){r.min=d;r.tb=t;this.state="DISCESA";}
       else if(d>r.min+.08) this.state="SALITA";
       if(d<DEPTH_START){
@@ -173,7 +195,7 @@ class SquatAnalyzer{
         if(Math.abs(m.shift)>=Math.abs(r.shift)) r.shift=m.shift;
       }
       if(d>DEPTH_TOP){
-        r.t1=t; this.state="ALTO";
+        r.t1=t; this.tEnd=t; this.state="ALTO";
         if(r.min<DEPTH_START-.1){this.reps++;this.evaluate(r);}
         this.rep=null;
       }
@@ -191,16 +213,24 @@ class SquatAnalyzer{
     if(r.tilt>HIP_TILT_WARN){msgs.push([`Bacino inclinato ${r.tilt.toFixed(0)}° (anca ${r.tiltS>0?"sx":"dx"} più bassa)`,0]);score-=10;}
     if(Math.abs(r.shift)>SHIFT_WARN){const s=r.shift>0?"sinistra":"destra";msgs.push([`Carico spostato a ${s}`,0]);score-=10;say.push(`carico a ${s}`);}
     if(r.stance<STANCE_MIN||r.stance>STANCE_MAX){msgs.push([`Larghezza piedi insolita (${r.stance.toFixed(2)}× spalle)`,0]);score-=5;}
-    const td=r.tb-r.t0, tu=r.t1-r.tb;
-    msgs.push([`Tempo: discesa ${td.toFixed(1)} s, salita ${tu.toFixed(1)} s`,td>=1?1:2]);
+    // fermo in basso = tempo entro 0.06 (coscia normalizzata) dal punto più basso
+    const band=r.min+.06, inB=r.traj.filter(([,dd])=>dd<=band);
+    const tIn=inB.length?inB[0][0]:r.tb, tOut=inB.length?inB[inB.length-1][0]:r.tb;
+    const td=tIn-r.t0, th=tOut-tIn, tu=r.t1-tOut;
+    msgs.push([`Tempo: discesa ${td.toFixed(1)} s, basso ${th.toFixed(1)} s, salita ${tu.toFixed(1)} s${r.rest!=null?`, pausa ${r.rest.toFixed(1)} s`:""}`,td>=1?1:2]);
+    const T=cfg.tempo, off=(a,b)=>b>0&&Math.abs(a-b)>Math.max(.5,.3*b);
+    if(T.on){ if(off(td,T.down)) say.push(td<T.down?"scendi più lento":"scendi più veloce");
+              else if(off(tu,T.up)) say.push(tu<T.up?"sali più lento":"sali più veloce"); }
     if(msgs.length===2 && msgs[0][1]===1) msgs.unshift(["Esecuzione corretta",1]);
     score=Math.max(score,0);
     this.report=[[`Rep ${this.reps} · punteggio ${score}`,score>=80?1:0],...msgs];
     this.rows.push({rep:this.reps,score,min_depth:d.toFixed(2),fppa_l:r.fl.toFixed(1),fppa_r:r.fr.toFixed(1),
       knee_ankle:r.ka.toFixed(2),hip_tilt:r.tilt.toFixed(1),shift:r.shift.toFixed(2),stance:r.stance.toFixed(2),
-      t_down:td.toFixed(2),t_up:tu.toFixed(2)});
-    showBig(this.reps,score);
-    speak(`${this.reps}${say.length?", "+say.slice(0,2).join(", "):""}`);
+      t_down:td.toFixed(2),t_hold:th.toFixed(2),t_up:tu.toFixed(2),t_rest:r.rest!=null?r.rest.toFixed(2):""});
+    showBig(this.reps,score,[td,th,tu]);
+    const done=cfg.reps>0&&this.reps>=cfg.reps;
+    speak(`${this.reps}${say.length?", "+say.slice(0,2).join(", "):""}${done?". Serie completata":""}`);
+    if(done) tempo.stop("SERIE COMPLETATA ✓");
     renderReport(this.report);
   }
 }
@@ -212,8 +242,11 @@ function renderReport(rep){
   for(const [txt,good] of rep){const d=document.createElement("div");d.className=good===1?"g":good===0?"b":"n";d.textContent=txt;box.appendChild(d);}
 }
 let bigT=null;
-function showBig(n,score){
-  const b=$("big"); b.textContent=n; b.className="";
+function showBig(n,score,t){
+  const b=$("big"), T=cfg.tempo, f=(v,tg,sym)=>`<b class="${T.on&&tg>0?(Math.abs(v-tg)<=Math.max(.5,.3*tg)?"ok":"ko"):""}">${sym}${v.toFixed(1)}</b>`;
+  b.innerHTML=`${n}${cfg.reps>0?`<span class="of">/${cfg.reps}</span>`:""}`+
+    (t?`<span class="tt">${f(t[0],T.down,"↓")}&nbsp; ${f(t[1],T.hold,"▪")}&nbsp; ${f(t[2],T.up,"↑")}</span>`:"");
+  b.className="";
   void b.offsetWidth;                       // riavvia l'animazione
   b.className="pop "+(score>=80?"g":"b");
   clearTimeout(bigT); bigT=setTimeout(()=>{b.className="dim "+(score>=80?"g":"b");},2500);
@@ -256,6 +289,7 @@ function drawSkeleton(P,vis,m){
 function frame(){
   if(!running) return;
   requestAnimationFrame(frame);
+  tempo.tick(performance.now()/1000, an.thigh.length>=45);
   if(vid.readyState<2||vid.currentTime===lastVT) return;
   lastVT=vid.currentTime;
   const W=vid.videoWidth,H=vid.videoHeight;
@@ -307,11 +341,11 @@ async function start(source){
   const msg=$("msg");
   try{
     if(!window.isSecureContext && source==="camera") throw new Error("Serve HTTPS: apri la pagina da un indirizzo https://");
-    msg.textContent="Carico il modello…"; speak(" ");   // sblocca l'audio su iOS (serve un tap)
+    readCfg(); msg.textContent="Carico il modello…"; speak(" "); beep(1,1);   // sblocca l'audio su iOS (serve un tap)
     if(!landmarker){ await initModel(); offlineStatus().catch(()=>{}); }
     msg.textContent="";
     if(source==="camera") await openCamera();
-    $("start").style.display="none"; running=true; keepAwake(); requestAnimationFrame(frame);
+    $("start").style.display="none"; tempo.reset(); running=true; keepAwake(); requestAnimationFrame(frame);
   }catch(e){msg.textContent="Errore: "+(e.message||e);console.error(e);}
 }
 $("go").onclick=()=>start("camera");
@@ -322,7 +356,7 @@ $("file").onchange=async e=>{
   await start("file"); await vid.play();
 };
 $("flip").onclick=async()=>{facing=facing==="user"?"environment":"user";an.ema=null;try{await openCamera();}catch(e){alertMsg(e);}};
-$("reset").onclick=()=>{an=new SquatAnalyzer();renderReport([]);clearTimeout(bigT);$("big").className="";};
+$("reset").onclick=()=>{an=new SquatAnalyzer();renderReport([]);clearTimeout(bigT);$("big").className="";$("tcur")&&($("tcur").style.display="");tempo.reset();};
 $("voice").onclick=e=>{voiceOn=!voiceOn;e.target.classList.toggle("on",voiceOn);if(voiceOn)speak("voce attiva");};
 $("csv").onclick=()=>{
   if(!an.rows.length){renderReport([["Nessuna ripetizione da esportare",2]]);return;}
@@ -332,6 +366,50 @@ $("csv").onclick=()=>{
   if(navigator.canShare?.({files:[file]})) navigator.share({files:[file]}).catch(()=>{});
   else{const a=document.createElement("a");a.href=URL.createObjectURL(blob);a.download=name;a.click();}
 };
+// ---------------- serie e ritmo ----------------
+const cfg={reps:10,tempo:{down:3,hold:1,up:2,rest:1,on:true}};
+const IDS={reps:"s_reps",down:"s_down",hold:"s_hold",up:"s_up",rest:"s_rest"};
+try{const sv=JSON.parse(localStorage.getItem("squat_cfg")||"null");   // solo le impostazioni, nessun video
+  if(sv) for(const k in IDS) if(sv[k]!=null) $(IDS[k]).value=sv[k];}catch(e){}
+function readCfg(){
+  const v=k=>Math.max(0,parseFloat(String($(IDS[k]).value).replace(",","."))||0);
+  cfg.reps=Math.round(v("reps")); Object.assign(cfg.tempo,{down:v("down"),hold:v("hold"),up:v("up"),rest:v("rest")});
+  cfg.tempo.on=cfg.tempo.down+cfg.tempo.hold+cfg.tempo.up>0;
+  try{localStorage.setItem("squat_cfg",JSON.stringify({reps:cfg.reps,...cfg.tempo}));}catch(e){}
+}
+// metronomo: GIÙ -> BASSO -> SU -> PAUSA, parte a fine calibrazione con 3 s di preparazione
+let actx=null;
+function beep(f,ms){ if(!voiceOn) return; try{
+  actx=actx||new (window.AudioContext||window.webkitAudioContext)();
+  const o=actx.createOscillator(), g=actx.createGain(); o.frequency.value=f; o.connect(g); g.connect(actx.destination);
+  const t=actx.currentTime; g.gain.setValueAtTime(.25,t); g.gain.exponentialRampToValueAtTime(.001,t+ms/1000); o.start(t); o.stop(t+ms/1000);
+}catch(e){} }
+const tempo={
+  t0:null, state:"off", lastPh:-1, msg:"",
+  phases(){const T=cfg.tempo;return [["GIÙ",T.down,"#ff8c00",660],["BASSO",T.hold,"#ff4d4d",440],["SU",T.up,"#2f8cff",880],["PAUSA",T.rest,"#6b7886",0]].filter(p=>p[1]>0);},
+  build(){
+    const el=$("tempo"); el.innerHTML=""; const ph=this.phases(), tot=ph.reduce((a,p)=>a+p[1],0); let x=0;
+    for(const [,d,c] of ph){const s=document.createElement("div");s.className="seg";s.style.left=(100*x/tot)+"%";s.style.width=(100*d/tot)+"%";s.style.background=c;el.appendChild(s);x+=d;}
+    el.insertAdjacentHTML("beforeend",'<div class="cur" id="tcur"></div><div class="lab" id="tlab"></div>');
+  },
+  reset(){this.t0=null;this.state=cfg.tempo.on&&stream?"wait":"off";this.lastPh=-1;
+    $("tempo").style.display=this.state==="off"?"none":"block"; if(this.state!=="off"){this.build();$("tlab").textContent="Calibrazione…";$("tcur").style.left="0";}},
+  stop(msg){this.state="done";$("tlab").textContent=msg;$("tcur").style.display="none";},
+  tick(now,calibrated){
+    if(this.state==="off"||this.state==="done") return;
+    if(this.state==="wait"){ if(!calibrated) return; this.state="prep"; this.t0=now+3; }
+    const el=$("tlab"), cur=$("tcur");
+    if(now<this.t0){const c=Math.ceil(this.t0-now); el.textContent=`Pronti… ${c}`; cur.style.left="0";
+      if(c!==this.lastPh){this.lastPh=c;beep(520,90);} return;}
+    if(this.state==="prep"){this.state="run";this.lastPh=-1;}
+    const ph=this.phases(), tot=ph.reduce((a,p)=>a+p[1],0), x=(now-this.t0)%tot; let acc=0;
+    for(let i=0;i<ph.length;i++){ if(x<acc+ph[i][1]){
+        cur.style.left=(100*x/tot)+"%"; el.textContent=`${ph[i][0]} ${(acc+ph[i][1]-x).toFixed(1)}`;
+        if(i!==this.lastPh){this.lastPh=i; if(ph[i][3]) beep(ph[i][3],120);}
+        break; } acc+=ph[i][1]; }
+  }
+};
+
 // ---------------- offline (service worker) ----------------
 const MODELS=["lite","full","heavy"];
 async function offlineStatus(){
