@@ -79,6 +79,13 @@ La cache si perde se elimini l'icona o cancelli i dati del sito (Impostazioni �
 `avvia.bat` serve la cartella con `python` (MIME corretti per `.mjs`/`.wasm`) e la espone con
 `cloudflared tunnel` su un URL `https://<nome-casuale>.trycloudflare.com`. Va bene per provare, non per l'offline.
 
+## Audio su iPhone
+- Tasto **🔊 Prova audio** (schermata iniziale e barra in basso): bip + "Audio attivo, uno, due, tre" e una riga di diagnosi
+  (stato audio, sessione, numero di voci italiane).
+- L'app imposta la sessione audio su *playback* (`navigator.audioSession`), quindi suona anche con l'interruttore silenzioso attivo.
+- Se non senti niente: alza il volume **mentre l'app suona** (volume contenuti, non suoneria), disattiva Full Immersion/modalità silenziosa,
+  controlla Impostazioni → Accessibilità → Contenuto letto ad alta voce → Voci → Italiano (scarica una voce se manca), poi chiudi e riapri l'app.
+
 ## Uso
 - "Avvia camera" → consenti la camera, oppure "analizza un video" dalla Galleria.
 - Telefono a ~1 m da terra, dritto (anche in orizzontale), tu intero a 2,5–3,5 m.

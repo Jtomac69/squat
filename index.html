@@ -84,6 +84,7 @@ select{font:16px system-ui;background:#22303d;color:var(--ink);border:0;border-r
   <p style="font-size:12px">Ripetizioni 0 = serie libera. Tempi tutti a 0 = nessuna barra del ritmo.</p>
   <button id="go">Avvia camera</button>
   <label class="btn" for="file">Oppure analizza un video</label>
+  <button id="atest">🔊 Prova audio</button>
   <div id="msg"></div>
   <div id="off"></div>
 </div>
@@ -109,6 +110,7 @@ select{font:16px system-ui;background:#22303d;color:var(--ink);border:0;border-r
     <button id="voice" class="on">Voce</button>
     <button id="motiv" class="on">Motiva</button>
     <button id="csv">CSV</button>
+    <button id="atest2">🔊</button>
   </div>
 </div>
 
@@ -256,10 +258,44 @@ function showBig(n,score,t){
   b.className="pop "+(score>=80?"g":"b");
   clearTimeout(bigT); bigT=setTimeout(()=>{b.className="dim "+(score>=80?"g":"b");},2500);
 }
+// ---------------- audio iOS ----------------
+// iOS: voce e Web Audio vanno sbloccati dentro un tap; con l'interruttore silenzioso attivo l'audio web
+// è muto finché la sessione audio non è "playback" (Audio Session API, Safari 16.4+).
+const audio={
+  ctx:null, voice:null, err:"",
+  pickVoice(){ if(!("speechSynthesis" in window)) return; const vs=speechSynthesis.getVoices();
+    this.voice=vs.find(v=>/^it[-_]IT/i.test(v.lang)&&v.localService)||vs.find(v=>/^it/i.test(v.lang))||null; },
+  unlock(){                                   // da chiamare SOLO dentro un gesto dell'utente
+    try{ if(navigator.audioSession) navigator.audioSession.type="playback"; }catch(e){}
+    try{ this.ctx=this.ctx||new (window.AudioContext||window.webkitAudioContext)();
+      if(this.ctx.state!=="running") this.ctx.resume().catch(()=>{});
+      const b=this.ctx.createBuffer(1,1,22050), src=this.ctx.createBufferSource(); src.buffer=b; src.connect(this.ctx.destination); src.start(0);
+    }catch(e){ this.err="WebAudio: "+e.message; }
+    try{ if("speechSynthesis" in window && !this.spoken){ this.pickVoice();
+        const u=new SpeechSynthesisUtterance(""); u.lang="it-IT"; speechSynthesis.speak(u); this.spoken=true; } }catch(e){ this.err="Voce: "+e.message; }
+  },
+  info(){ const vs="speechSynthesis" in window?speechSynthesis.getVoices().filter(v=>/^it/i.test(v.lang)).length:-1;
+    return `audio ${this.ctx?.state??"no"} · sessione ${navigator.audioSession?.type??"n/d"} · voci it ${vs<0?"n/d":vs}${this.voice?" ("+this.voice.name+")":""}${this.err?" · "+this.err:""}`; }
+};
+if("speechSynthesis" in window){ audio.pickVoice(); speechSynthesis.addEventListener?.("voiceschanged",()=>audio.pickVoice()); }
+// ogni tocco sullo schermo rianima l'audio se iOS l'ha sospeso (chiamata, Siri, app in background)
+for(const ev of ["touchend","click"]) document.addEventListener(ev,()=>{ if(!audio.ctx||audio.ctx.state!=="running") audio.unlock(); },{capture:true,passive:true});
+
+let curU=null;                                // riferimento tenuto: evita che l'utterance venga raccolta dal GC
 function speak(txt){
   if(!voiceOn||!("speechSynthesis" in window)) return;
-  const u=new SpeechSynthesisUtterance(txt); u.lang="it-IT"; u.rate=1.1;
-  speechSynthesis.cancel(); speechSynthesis.speak(u);
+  const ss=speechSynthesis, u=new SpeechSynthesisUtterance(txt);
+  u.lang="it-IT"; if(audio.voice) u.voice=audio.voice; u.rate=1.05; u.volume=1;
+  u.onerror=e=>{ if(e.error!=="interrupted"&&e.error!=="canceled") audio.err="Voce: "+e.error; };
+  curU=u;
+  if(ss.speaking||ss.pending){ ss.cancel(); setTimeout(()=>{ss.resume();ss.speak(u);},60); }  // WebKit: speak subito dopo cancel a volte viene perso
+  else { ss.resume(); ss.speak(u); }
+}
+function testAudio(){
+  audio.unlock();
+  const was=voiceOn; voiceOn=true; beep(880,180); speak("Audio attivo. Uno, due, tre."); voiceOn=was;
+  const out=$("start").style.display==="none"?null:$("msg");
+  setTimeout(()=>{ const t="Prova audio: "+audio.info(); if(out) out.textContent=t; else renderReport([[t,2]]); },700);
 }
 const fmtS=v=>(v>=0?"+":"")+v.toFixed(2), fmt0=v=>(v>=0?"+":"")+v.toFixed(0);
 
@@ -346,7 +382,7 @@ async function start(source){
   const msg=$("msg");
   try{
     if(!window.isSecureContext && source==="camera") throw new Error("Serve HTTPS: apri la pagina da un indirizzo https://");
-    readCfg(); msg.textContent="Carico il modello…"; speak(" "); beep(1,1);   // sblocca l'audio su iOS (serve un tap)
+    audio.unlock(); readCfg(); msg.textContent="Carico il modello…";   // sblocco audio iOS: deve stare prima di ogni await
     if(!landmarker){ await initModel(); offlineStatus().catch(()=>{}); }
     msg.textContent="";
     if(source==="camera") await openCamera();
@@ -362,6 +398,7 @@ $("file").onchange=async e=>{
 };
 $("flip").onclick=async()=>{facing=facing==="user"?"environment":"user";an.ema=null;try{await openCamera();}catch(e){alertMsg(e);}};
 $("reset").onclick=()=>{an=new SquatAnalyzer();renderReport([]);clearTimeout(bigT);$("big").className="";$("tcur")&&($("tcur").style.display="");tempo.reset();coach.reset();};
+$("atest").onclick=testAudio; $("atest2").onclick=testAudio;
 $("voice").onclick=e=>{voiceOn=!voiceOn;e.target.classList.toggle("on",voiceOn);if(voiceOn)speak("voce attiva");};
 $("csv").onclick=()=>{
   if(!an.rows.length){renderReport([["Nessuna ripetizione da esportare",2]]);return;}
@@ -383,9 +420,8 @@ function readCfg(){
   try{localStorage.setItem("squat_cfg",JSON.stringify({reps:cfg.reps,...cfg.tempo}));}catch(e){}
 }
 // metronomo: GIÙ -> BASSO -> SU -> PAUSA, parte a fine calibrazione con 3 s di preparazione
-let actx=null;
 function beep(f,ms){ if(!voiceOn) return; try{
-  actx=actx||new (window.AudioContext||window.webkitAudioContext)();
+  const actx=audio.ctx; if(!actx) return; if(actx.state!=="running") actx.resume().catch(()=>{});
   const o=actx.createOscillator(), g=actx.createGain(); o.frequency.value=f; o.connect(g); g.connect(actx.destination);
   const t=actx.currentTime; g.gain.setValueAtTime(.25,t); g.gain.exponentialRampToValueAtTime(.001,t+ms/1000); o.start(t); o.stop(t+ms/1000);
 }catch(e){} }
