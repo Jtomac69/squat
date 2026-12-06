@@ -1,0 +1,360 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Squat coach">
+<meta name="theme-color" content="#0b0f14">
+<title>Squat coach</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png">
+<style>
+/* Squat coach - vista frontale, MediaPipe Pose Landmarker (tasks-vision) */
+:root{--bg:#0b0f14;--ink:#eef2f6;--mut:#9aa7b4;--ok:#1fbf6a;--bad:#ff4d4d;--acc:#ff8c00;--blu:#2f8cff;--pan:rgba(11,15,20,.78)}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font:15px/1.4 -apple-system,system-ui,sans-serif;overflow:hidden;-webkit-user-select:none;user-select:none}
+#stage{position:fixed;inset:0;display:flex;align-items:center;justify-content:center}
+#cv{width:100%;height:100%;object-fit:contain}
+video{position:absolute;width:1px;height:1px;opacity:0;pointer-events:none}
+.top{position:fixed;left:0;right:0;top:0;padding:calc(env(safe-area-inset-top) + 8px) 12px 8px;display:flex;gap:10px;align-items:center;background:linear-gradient(var(--pan),transparent)}
+.reps{font-size:44px;font-weight:800;line-height:1;font-variant-numeric:tabular-nums}
+.reps small{font-size:13px;font-weight:600;color:var(--mut);display:block;letter-spacing:0}
+.phase{padding:4px 10px;border-radius:99px;background:#24303c;font-weight:700;font-size:13px}
+.fps{margin-left:auto;white-space:pre;color:var(--mut);font-size:12px;text-align:right;font-variant-numeric:tabular-nums}
+.bot{position:fixed;left:0;right:0;bottom:0;padding:8px 10px calc(env(safe-area-inset-bottom) + 8px);background:linear-gradient(transparent,var(--pan) 30%)}
+#live{font-size:12.5px;color:#d5dde6;font-variant-numeric:tabular-nums;margin:0 2px 6px;min-height:18px}
+#rep{display:flex;flex-direction:column;gap:3px;margin-bottom:8px}
+#rep div{padding:3px 8px;border-radius:6px;font-size:13.5px;width:fit-content;max-width:100%}
+.g{background:rgba(31,191,106,.85)}.b{background:rgba(220,50,50,.88)}.n{background:rgba(60,70,80,.85)}
+.btns{display:flex;gap:6px;flex-wrap:wrap}
+button,label.btn{font:600 14px system-ui;color:var(--ink);background:#22303d;border:0;border-radius:10px;min-height:40px;padding:0 12px;display:inline-flex;align-items:center}
+button:active,label.btn:active{background:#34475a}
+button.on{background:#1d6b45}
+#start{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;padding:24px;text-align:center;background:var(--bg);z-index:5}
+#start h1{margin:0;font-size:34px}
+#start p{margin:0;max-width:420px;color:var(--mut)}
+#go{font-size:18px;min-height:54px;padding:0 28px;background:var(--acc);color:#111}
+#msg{color:var(--acc);min-height:20px}
+#off{color:var(--mut);font-size:13px;min-height:18px}
+/* contatore grande al centro: compare a ogni rep, poi resta tenue */
+#big{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%) scale(.6);font-size:min(46vw,46vh);font-weight:900;line-height:1;
+  font-variant-numeric:tabular-nums;color:#fff;-webkit-text-stroke:.02em #000;text-shadow:0 0 .06em rgba(0,0,0,.9);
+  min-width:1.3em;padding:.08em .2em;text-align:center;border-radius:.3em;background:rgba(11,15,20,.55);
+  z-index:2;opacity:0;pointer-events:none;transition:opacity .6s ease,transform .25s cubic-bezier(.2,1.6,.4,1)}
+#big.pop{opacity:.95;transform:translate(-50%,-50%) scale(1);transition:opacity .1s,transform .25s cubic-bezier(.2,1.6,.4,1)}
+#big.dim{opacity:.22;transform:translate(-50%,-50%) scale(1)}
+#big.g{color:#1fbf6a}#big.b{color:#ff4d4d}
+select{font:16px system-ui;background:#22303d;color:var(--ink);border:0;border-radius:10px;min-height:40px;padding:0 8px}
+#warn{position:fixed;z-index:3;left:50%;top:45%;transform:translate(-50%,-50%);padding:8px 14px;border-radius:10px;background:rgba(190,40,40,.9);font-weight:700;display:none;text-align:center}
+</style>
+</head>
+<body>
+<div id="start">
+  <h1>Squat coach</h1>
+  <p>Vista frontale. Telefono a circa 1 m da terra, dritto, tu intero (spalle-piedi) a 2,5-3,5 m. Prima della prima ripetizione resta 2 s in piedi fermo: la lunghezza della coscia si calibra da sola.</p>
+  <label>Modello
+    <select id="model">
+      <option value="lite">Lite (veloce)</option>
+      <option value="full" selected>Full (consigliato)</option>
+      <option value="heavy">Heavy (preciso, lento)</option>
+    </select>
+  </label>
+  <button id="go">Avvia camera</button>
+  <label class="btn" for="file">Oppure analizza un video</label>
+  <div id="msg"></div>
+  <div id="off"></div>
+</div>
+
+<div id="stage"><canvas id="cv"></canvas></div>
+<video id="vid" playsinline muted></video>
+<input type="file" id="file" accept="video/*" hidden>
+
+<div class="top">
+  <div class="reps"><span id="reps">0</span><small>ripetizioni</small></div>
+  <div class="phase" id="phase">ALTO</div>
+  <div class="fps" id="fps"></div>
+</div>
+<div id="big"></div>
+<div id="warn"></div>
+<div class="bot">
+  <div id="live"></div>
+  <div id="rep"></div>
+  <div class="btns">
+    <button id="flip">Camera posteriore</button>
+    <button id="reset">Azzera</button>
+    <button id="voice" class="on">Voce</button>
+    <button id="csv">CSV</button>
+  </div>
+</div>
+
+<script type="module">
+// Tutto locale (offline): @mediapipe/tasks-vision 1.2.3 in lib/, modelli float16 in models/
+import { FilesetResolver, PoseLandmarker } from "./lib/vision_bundle.mjs";
+const WASM = new URL("lib/wasm", location.href).href;
+const MODEL = v => new URL(`models/pose_landmarker_${v}.task`, location.href).href;
+
+// ---- indici MediaPipe (33 punti). Sinistra/destra = della persona ----
+const NOSE=0, L_EAR=7, R_EAR=8, L_SHO=11, R_SHO=12, L_ELB=13, R_ELB=14, L_WRI=15, R_WRI=16,
+      L_HIP=23, R_HIP=24, L_KNE=25, R_KNE=26, L_ANK=27, R_ANK=28, L_HEEL=29, R_HEEL=30, L_FOOT=31, R_FOOT=32;
+const SEG_L = [[L_SHO,L_ELB],[L_ELB,L_WRI],[L_SHO,L_HIP],[L_HIP,L_KNE],[L_KNE,L_ANK],[L_ANK,L_HEEL],[L_HEEL,L_FOOT],[L_ANK,L_FOOT]];
+const SEG_R = [[R_SHO,R_ELB],[R_ELB,R_WRI],[R_SHO,R_HIP],[R_HIP,R_KNE],[R_KNE,R_ANK],[R_ANK,R_HEEL],[R_HEEL,R_FOOT],[R_ANK,R_FOOT]];
+const SEG_C = [[L_SHO,R_SHO],[L_HIP,R_HIP]];
+const DOTS = [L_SHO,R_SHO,L_ELB,R_ELB,L_WRI,R_WRI,L_HIP,R_HIP,L_KNE,R_KNE,L_ANK,R_ANK,L_HEEL,R_HEEL,L_FOOT,R_FOOT];
+const COL_L="#ff8c00", COL_R="#2f8cff", COL_C="#1fbf6a";
+
+// ---- soglie (identiche a squat_coach.py) ----
+const VIS_MIN=0.5, DEPTH_TOP=0.80, DEPTH_START=0.65, DEPTH_PARALLEL=0.10, DEPTH_HALF=0.40,
+      FPPA_WARN=10, KNEE_ANKLE_RATIO_WARN=0.85, HIP_TILT_WARN=6, SHIFT_WARN=0.12, STANCE_MIN=0.9, STANCE_MAX=1.8;
+
+const $ = id => document.getElementById(id);
+const cv=$("cv"), ctx=cv.getContext("2d"), vid=$("vid");
+let landmarker=null, stream=null, facing="user", running=false, lastVT=-1, voiceOn=true;
+let fpsEma=0, tPrev=performance.now(), delegateUsed="";
+
+// ---------------- geometria ----------------
+const sub=(a,b)=>[a[0]-b[0],a[1]-b[1]], norm=v=>Math.hypot(v[0],v[1]), dist=(a,b)=>norm(sub(a,b));
+const mid=(a,b)=>[(a[0]+b[0])/2,(a[1]+b[1])/2], deg=r=>r*180/Math.PI;
+
+// FPPA: deviazione del ginocchio dalla linea anca-caviglia (Munro et al., 2012). + = valgo, - = varo
+function fppa(hip,knee,ank,midX){
+  const a=sub(hip,knee), b=sub(ank,knee);
+  const c=Math.max(-1,Math.min(1,(a[0]*b[0]+a[1]*b[1])/(norm(a)*norm(b)+1e-9)));
+  const dev=180-deg(Math.acos(c));
+  const t=(knee[1]-hip[1])/(ank[1]-hip[1]+1e-9), xLine=hip[0]+t*(ank[0]-hip[0]);
+  return Math.abs(knee[0]-midX)<Math.abs(xLine-midX) ? dev : -dev;
+}
+
+// ---------------- analizzatore (port di SquatAnalyzer) ----------------
+class SquatAnalyzer{
+  constructor(){this.thigh=[];this.state="ALTO";this.reps=0;this.rep=null;this.report=[];this.rows=[];this.ema=null;}
+  smooth(P){ if(!this.ema){this.ema=P.map(p=>p.slice());return this.ema;}
+    for(let i=0;i<P.length;i++){this.ema[i][0]=.6*this.ema[i][0]+.4*P[i][0];this.ema[i][1]=.6*this.ema[i][1]+.4*P[i][1];}
+    return this.ema; }
+  update(P,vis,t){
+    const need=[L_SHO,R_SHO,L_HIP,R_HIP,L_KNE,R_KNE,L_ANK,R_ANK];
+    if(need.some(i=>vis[i]<VIS_MIN)) return null;
+    P=this.smooth(P);
+    const hipM=mid(P[L_HIP],P[R_HIP]), kneM=mid(P[L_KNE],P[R_KNE]), ankM=mid(P[L_ANK],P[R_ANK]);
+    const shoW=dist(P[L_SHO],P[R_SHO])+1e-9;
+    this.thigh.push((dist(P[L_HIP],P[L_KNE])+dist(P[R_HIP],P[R_KNE]))/2);
+    if(this.thigh.length>300) this.thigh.shift();
+    const s=[...this.thigh].sort((a,b)=>a-b), L0=s[Math.floor(.95*(s.length-1))];
+    // asse "verso la sinistra della persona": indipendente da specchiatura e camera usata
+    const lr=sub(P[L_HIP],P[R_HIP]), lrN=norm(lr)+1e-9, ux=lr[0]/lrN;
+    const m={
+      depth:(kneM[1]-hipM[1])/L0,
+      fppa_l:fppa(P[L_HIP],P[L_KNE],P[L_ANK],hipM[0]),
+      fppa_r:fppa(P[R_HIP],P[R_KNE],P[R_ANK],hipM[0]),
+      knee_ankle:Math.abs(P[L_KNE][0]-P[R_KNE][0])/(Math.abs(P[L_ANK][0]-P[R_ANK][0])+1e-9),
+      hip_tilt:deg(Math.atan2(P[L_HIP][1]-P[R_HIP][1],Math.abs(P[L_HIP][0]-P[R_HIP][0])+1e-9)), // + = anca sx piu' bassa
+      shift:((hipM[0]-ankM[0])*Math.sign(ux||1))/shoW,   // + = bacino verso la sinistra della persona
+      stance:Math.abs(P[L_ANK][0]-P[R_ANK][0])/shoW,
+      calibrating:this.thigh.length<45
+    };
+    this.machine(m,t); return m;
+  }
+  machine(m,t){
+    const d=m.depth;
+    if(this.state==="ALTO" && d<DEPTH_START){
+      this.state="DISCESA";
+      this.rep={t0:t,tb:t,min:d,fl:-99,fr:-99,ka:9,tilt:0,tiltS:0,shift:0,stance:m.stance};
+    }
+    const r=this.rep;
+    if((this.state==="DISCESA"||this.state==="SALITA") && r){
+      if(d<r.min){r.min=d;r.tb=t;this.state="DISCESA";}
+      else if(d>r.min+.08) this.state="SALITA";
+      if(d<DEPTH_START){
+        r.fl=Math.max(r.fl,m.fppa_l); r.fr=Math.max(r.fr,m.fppa_r); r.ka=Math.min(r.ka,m.knee_ankle);
+        if(Math.abs(m.hip_tilt)>r.tilt){r.tilt=Math.abs(m.hip_tilt);r.tiltS=Math.sign(m.hip_tilt);}
+        if(Math.abs(m.shift)>=Math.abs(r.shift)) r.shift=m.shift;
+      }
+      if(d>DEPTH_TOP){
+        r.t1=t; this.state="ALTO";
+        if(r.min<DEPTH_START-.1){this.reps++;this.evaluate(r);}
+        this.rep=null;
+      }
+    }
+  }
+  evaluate(r){
+    const msgs=[]; let score=100, say=[];
+    const d=r.min;
+    if(d<=DEPTH_PARALLEL) msgs.push(["Profondità: parallelo o sotto",1]);
+    else if(d<=DEPTH_HALF){msgs.push(["Profondità: mezzo squat, scendi di più",0]);score-=20;say.push("più giù");}
+    else {msgs.push(["Profondità: quarto di squat",0]);score-=35;say.push("più giù");}
+    for(const [side,v,w] of [["sx",r.fl,"sinistro"],["dx",r.fr,"destro"]])
+      if(v>FPPA_WARN){msgs.push([`Ginocchio ${side} verso l'interno (${v.toFixed(0)}°)`,0]);score-=15;say.push(`ginocchio ${w} dentro`);}
+    if(r.ka<KNEE_ANKLE_RATIO_WARN){msgs.push([`Ginocchia chiuse rispetto ai piedi (${r.ka.toFixed(2)})`,0]);score-=10;}
+    if(r.tilt>HIP_TILT_WARN){msgs.push([`Bacino inclinato ${r.tilt.toFixed(0)}° (anca ${r.tiltS>0?"sx":"dx"} più bassa)`,0]);score-=10;}
+    if(Math.abs(r.shift)>SHIFT_WARN){const s=r.shift>0?"sinistra":"destra";msgs.push([`Carico spostato a ${s}`,0]);score-=10;say.push(`carico a ${s}`);}
+    if(r.stance<STANCE_MIN||r.stance>STANCE_MAX){msgs.push([`Larghezza piedi insolita (${r.stance.toFixed(2)}× spalle)`,0]);score-=5;}
+    const td=r.tb-r.t0, tu=r.t1-r.tb;
+    msgs.push([`Tempo: discesa ${td.toFixed(1)} s, salita ${tu.toFixed(1)} s`,td>=1?1:2]);
+    if(msgs.length===2 && msgs[0][1]===1) msgs.unshift(["Esecuzione corretta",1]);
+    score=Math.max(score,0);
+    this.report=[[`Rep ${this.reps} · punteggio ${score}`,score>=80?1:0],...msgs];
+    this.rows.push({rep:this.reps,score,min_depth:d.toFixed(2),fppa_l:r.fl.toFixed(1),fppa_r:r.fr.toFixed(1),
+      knee_ankle:r.ka.toFixed(2),hip_tilt:r.tilt.toFixed(1),shift:r.shift.toFixed(2),stance:r.stance.toFixed(2),
+      t_down:td.toFixed(2),t_up:tu.toFixed(2)});
+    showBig(this.reps,score);
+    speak(`${this.reps}${say.length?", "+say.slice(0,2).join(", "):""}`);
+    renderReport(this.report);
+  }
+}
+let an=new SquatAnalyzer();
+
+// ---------------- UI ----------------
+function renderReport(rep){
+  const box=$("rep"); box.textContent="";
+  for(const [txt,good] of rep){const d=document.createElement("div");d.className=good===1?"g":good===0?"b":"n";d.textContent=txt;box.appendChild(d);}
+}
+let bigT=null;
+function showBig(n,score){
+  const b=$("big"); b.textContent=n; b.className="";
+  void b.offsetWidth;                       // riavvia l'animazione
+  b.className="pop "+(score>=80?"g":"b");
+  clearTimeout(bigT); bigT=setTimeout(()=>{b.className="dim "+(score>=80?"g":"b");},2500);
+}
+function speak(txt){
+  if(!voiceOn||!("speechSynthesis" in window)) return;
+  const u=new SpeechSynthesisUtterance(txt); u.lang="it-IT"; u.rate=1.1;
+  speechSynthesis.cancel(); speechSynthesis.speak(u);
+}
+const fmtS=v=>(v>=0?"+":"")+v.toFixed(2), fmt0=v=>(v>=0?"+":"")+v.toFixed(0);
+
+// ---------------- disegno ----------------
+function drawSkeleton(P,vis,m){
+  const ok=i=>vis[i]>=VIS_MIN, lw=Math.max(3,cv.width/260), rad=lw*1.4;
+  ctx.lineCap="round"; ctx.lineWidth=lw;
+  const line=(a,b,c)=>{ctx.strokeStyle=c;ctx.beginPath();ctx.moveTo(P[a][0],P[a][1]);ctx.lineTo(P[b][0],P[b][1]);ctx.stroke();};
+  // linee di riferimento anca-caviglia (FPPA)
+  if(m){ctx.save();ctx.setLineDash([lw*2,lw*2]);ctx.lineWidth=lw*.6;
+    for(const [h,a] of [[L_HIP,L_ANK],[R_HIP,R_ANK]]) line(h,a,"rgba(220,220,220,.8)");ctx.restore();ctx.lineWidth=lw;}
+  for(const [a,b] of SEG_L) if(ok(a)&&ok(b)) line(a,b,COL_L);
+  for(const [a,b] of SEG_R) if(ok(a)&&ok(b)) line(a,b,COL_R);
+  for(const [a,b] of SEG_C) if(ok(a)&&ok(b)) line(a,b,COL_C);
+  // collo: naso -> centro spalle; testa: cerchio sul naso (niente occhi/orecchie)
+  if(ok(NOSE)&&ok(L_SHO)&&ok(R_SHO)){
+    const n=mid(P[L_SHO],P[R_SHO]);
+    ctx.strokeStyle=COL_C;ctx.beginPath();ctx.moveTo(P[NOSE][0],P[NOSE][1]);ctx.lineTo(n[0],n[1]);ctx.stroke();
+    let r=vis[L_EAR]>=VIS_MIN&&vis[R_EAR]>=VIS_MIN ? .6*dist(P[L_EAR],P[R_EAR]) : .28*dist(P[L_SHO],P[R_SHO]);
+    ctx.beginPath();ctx.arc(P[NOSE][0],P[NOSE][1],Math.max(r,rad*2),0,7);ctx.stroke();
+    ctx.fillStyle="#fff";ctx.beginPath();ctx.arc(n[0],n[1],rad,0,7);ctx.fill();
+  }
+  for(const i of DOTS) if(ok(i)){
+    let c="#fff", r=rad;
+    if(m && (i===L_KNE||i===R_KNE)){c=(i===L_KNE?m.fppa_l:m.fppa_r)>FPPA_WARN?"#ff3030":"#20e070";r=rad*2.2;}
+    ctx.fillStyle=c;ctx.beginPath();ctx.arc(P[i][0],P[i][1],r,0,7);ctx.fill();
+    ctx.strokeStyle="#000";ctx.lineWidth=1;ctx.stroke();ctx.lineWidth=lw;
+  }
+}
+
+// ---------------- loop ----------------
+function frame(){
+  if(!running) return;
+  requestAnimationFrame(frame);
+  if(vid.readyState<2||vid.currentTime===lastVT) return;
+  lastVT=vid.currentTime;
+  const W=vid.videoWidth,H=vid.videoHeight;
+  if(cv.width!==W||cv.height!==H){cv.width=W;cv.height=H;}
+  const mirror=facing==="user" && !!stream;
+  ctx.save(); if(mirror){ctx.translate(W,0);ctx.scale(-1,1);}
+  ctx.drawImage(vid,0,0,W,H);
+  const now=performance.now(), res=landmarker.detectForVideo(vid,now);
+  let m=null;
+  if(res.landmarks && res.landmarks.length){
+    const lm=res.landmarks[0];
+    const P=lm.map(p=>[p.x*W,p.y*H]);
+    const vis=lm.map(p=>(p.visibility??1)*(p.x>-.02&&p.x<1.02&&p.y>-.02&&p.y<1.02?1:0));
+    m=an.update(P,vis,now/1000);
+    drawSkeleton(an.ema&&m?an.ema:P,vis,m);
+  }
+  ctx.restore();
+  // pannelli
+  $("reps").textContent=an.reps; $("phase").textContent=an.state;
+  const w=$("warn");
+  if(!m){w.style.display="block";w.textContent="Inquadra tutta la persona (spalle → caviglie)";$("live").textContent="";}
+  else{
+    w.style.display=m.calibrating?"block":"none"; if(m.calibrating) w.textContent="Calibrazione: resta in piedi fermo…";
+    $("live").textContent=`prof ${fmtS(m.depth)} · FPPA sx ${fmt0(m.fppa_l)}° dx ${fmt0(m.fppa_r)}° · gin/cav ${m.knee_ankle.toFixed(2)} · piedi ${m.stance.toFixed(2)}×`;
+  }
+  fpsEma=.9*fpsEma+.1*(1000/Math.max(now-tPrev,1)); tPrev=now;
+  $("fps").textContent=`${fpsEma.toFixed(0)} fps · ${delegateUsed}\n${W}×${H}`;
+}
+
+// ---------------- setup ----------------
+async function initModel(){
+  const vision=await FilesetResolver.forVisionTasks(WASM);
+  const opts=d=>({baseOptions:{modelAssetPath:MODEL($("model").value),delegate:d},runningMode:"VIDEO",numPoses:1,
+    minPoseDetectionConfidence:.5,minPosePresenceConfidence:.5,minTrackingConfidence:.5});
+  try{landmarker=await PoseLandmarker.createFromOptions(vision,opts("GPU"));delegateUsed="GPU";}
+  catch(e){console.warn("GPU non disponibile, uso CPU",e);landmarker=await PoseLandmarker.createFromOptions(vision,opts("CPU"));delegateUsed="CPU";}
+}
+async function openCamera(){
+  if(stream) stream.getTracks().forEach(t=>t.stop());
+  stream=await navigator.mediaDevices.getUserMedia({audio:false,video:{facingMode:facing,width:{ideal:1280},height:{ideal:720},frameRate:{ideal:30}}});
+  vid.srcObject=stream; vid.removeAttribute("src"); await vid.play();
+  $("flip").textContent=facing==="user"?"Camera posteriore":"Camera frontale";
+}
+let wakeLock=null;
+async function keepAwake(){try{wakeLock=await navigator.wakeLock?.request("screen");}catch(e){}}
+document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="visible"&&running) keepAwake();});
+
+async function start(source){
+  const msg=$("msg");
+  try{
+    if(!window.isSecureContext && source==="camera") throw new Error("Serve HTTPS: apri la pagina da un indirizzo https://");
+    msg.textContent="Carico il modello…"; speak(" ");   // sblocca l'audio su iOS (serve un tap)
+    if(!landmarker){ await initModel(); offlineStatus().catch(()=>{}); }
+    msg.textContent="";
+    if(source==="camera") await openCamera();
+    $("start").style.display="none"; running=true; keepAwake(); requestAnimationFrame(frame);
+  }catch(e){msg.textContent="Errore: "+(e.message||e);console.error(e);}
+}
+$("go").onclick=()=>start("camera");
+$("file").onchange=async e=>{
+  const f=e.target.files[0]; if(!f) return;
+  if(stream){stream.getTracks().forEach(t=>t.stop());stream=null;}
+  vid.srcObject=null; vid.src=URL.createObjectURL(f); vid.loop=true; an=new SquatAnalyzer(); renderReport([]); $("big").className="";
+  await start("file"); await vid.play();
+};
+$("flip").onclick=async()=>{facing=facing==="user"?"environment":"user";an.ema=null;try{await openCamera();}catch(e){alertMsg(e);}};
+$("reset").onclick=()=>{an=new SquatAnalyzer();renderReport([]);clearTimeout(bigT);$("big").className="";};
+$("voice").onclick=e=>{voiceOn=!voiceOn;e.target.classList.toggle("on",voiceOn);if(voiceOn)speak("voce attiva");};
+$("csv").onclick=()=>{
+  if(!an.rows.length){renderReport([["Nessuna ripetizione da esportare",2]]);return;}
+  const keys=Object.keys(an.rows[0]), txt=[keys.join(","),...an.rows.map(r=>keys.map(k=>r[k]).join(","))].join("\n");
+  const blob=new Blob([txt],{type:"text/csv"}), name=`squat_${new Date().toLocaleDateString("it-IT").replaceAll("/","-")}.csv`;
+  const file=new File([blob],name,{type:"text/csv"});
+  if(navigator.canShare?.({files:[file]})) navigator.share({files:[file]}).catch(()=>{});
+  else{const a=document.createElement("a");a.href=URL.createObjectURL(blob);a.download=name;a.click();}
+};
+// ---------------- offline (service worker) ----------------
+const MODELS=["lite","full","heavy"];
+async function offlineStatus(){
+  if(!("caches" in window)) return;
+  const have={};
+  for(const v of MODELS) have[v]=!!(await caches.match(MODEL(v),{ignoreSearch:true}));
+  const core=!!(await caches.match(WASM+"/vision_wasm_internal.wasm"));
+  for(const o of $("model").options){
+    o.textContent=o.textContent.replace(/ ·.*$/,"");
+    if(!have[o.value]) o.textContent+=navigator.onLine?" · si salva al primo uso":" · non scaricato";
+  }
+  const ok=core&&have.lite&&have.full;
+  $("off").textContent=ok?`Offline pronto ✓ (${MODELS.filter(v=>have[v]).join(", ")})`:"Download per uso offline in corso…";
+  if(!ok) setTimeout(offlineStatus,2000);
+}
+if("serviceWorker" in navigator && window.isSecureContext){
+  navigator.serviceWorker.register("sw.js").then(()=>navigator.serviceWorker.ready).then(offlineStatus)
+    .catch(e=>{$("off").textContent="Offline non disponibile: "+e.message;});
+  navigator.storage?.persist?.();
+}
+window.addEventListener("online",offlineStatus); window.addEventListener("offline",offlineStatus);
+
+function alertMsg(e){renderReport([["Errore camera: "+(e.message||e),0]]);}
+</script>
+</body>
+</html>
