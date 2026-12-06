@@ -26,8 +26,7 @@ video{position:absolute;width:1px;height:1px;opacity:0;pointer-events:none}
 .phase{padding:4px 10px;border-radius:99px;background:#24303c;font-weight:700;font-size:13px}
 .fps{margin-left:auto;white-space:pre;color:var(--mut);font-size:12px;text-align:right;font-variant-numeric:tabular-nums}
 .bot{position:fixed;left:0;right:0;bottom:0;padding:8px 10px calc(env(safe-area-inset-bottom) + 8px);background:linear-gradient(transparent,var(--pan) 30%)}
-#live{font-size:12.5px;color:#d5dde6;font-variant-numeric:tabular-nums;margin:0 2px 6px;min-height:18px}
-#rep{display:flex;flex-direction:column;gap:3px;margin-bottom:8px}
+#rep{display:flex;flex-direction:column;gap:3px;margin-bottom:8px;transition:opacity .4s}
 #rep div{padding:3px 8px;border-radius:6px;font-size:13.5px;width:fit-content;max-width:100%}
 .g{background:rgba(31,191,106,.85)}.b{background:rgba(220,50,50,.88)}.n{background:rgba(60,70,80,.85)}
 .btns{display:flex;gap:6px;flex-wrap:wrap}
@@ -40,6 +39,31 @@ button.on{background:#1d6b45}
 #go{font-size:18px;min-height:54px;padding:0 28px;background:var(--acc);color:#111}
 #msg{color:var(--acc);min-height:20px}
 #off{color:var(--mut);font-size:13px;min-height:18px}
+/* riepilogo serie */
+#sum{position:fixed;inset:0;z-index:6;background:var(--bg);overflow-y:auto;-webkit-overflow-scrolling:touch;display:none;
+  padding:calc(env(safe-area-inset-top) + 10px) 12px calc(env(safe-area-inset-bottom) + 16px);-webkit-user-select:text;user-select:text}
+#sum .hd{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:10px}
+#sum h2{margin:0 auto 0 0;font-size:22px}
+#sum .hd button{min-height:36px;padding:0 10px}
+#sum .tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:8px;margin-bottom:12px}
+#sum .tile{background:#151c24;border-radius:12px;padding:10px 12px}
+#sum .tile .v{font-size:28px;font-weight:800;font-variant-numeric:tabular-nums;line-height:1.1}
+#sum .tile .k{font-size:12px;color:var(--mut)}
+#sum .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:10px}
+#sum .card{background:#151c24;border-radius:12px;padding:10px 10px 6px}
+#sum .card h3{margin:0;font-size:14px;display:flex;justify-content:space-between;gap:8px}
+#sum .card h3 span{font-weight:500;color:var(--mut);font-size:12.5px;font-variant-numeric:tabular-nums;text-align:right}
+#sum .card .sub{font-size:11.5px;color:var(--mut);margin:2px 0 4px}
+#sum .lg{display:flex;gap:12px;font-size:12px;color:var(--mut);margin:2px 0 2px}
+#sum .lg i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:4px;vertical-align:-1px}
+#sum svg{display:block;width:100%;touch-action:pan-y}
+#sum svg text{font:11px -apple-system,system-ui,sans-serif;fill:#9aa7b4}
+#sum table{width:100%;border-collapse:collapse;font-size:12.5px;font-variant-numeric:tabular-nums;margin-top:12px}
+#sum th,#sum td{padding:5px 6px;border-bottom:1px solid #24303c;text-align:right;white-space:nowrap}
+#sum th{color:var(--mut);font-weight:600;position:sticky;top:0;background:var(--bg)}
+#sum td.l,#sum th.l{text-align:left;white-space:normal;min-width:140px}
+#sum tr.avg td{font-weight:800;border-top:2px solid #34475a}
+#sum .tw{overflow-x:auto}
 /* contatore grande al centro: compare a ogni rep, poi resta tenue */
 #big{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%) scale(.6);font-size:min(46vw,46vh);font-weight:900;line-height:1;
   font-variant-numeric:tabular-nums;color:#fff;-webkit-text-stroke:.02em #000;text-shadow:0 0 .06em rgba(0,0,0,.9);
@@ -106,19 +130,22 @@ select{font:16px system-ui;background:#22303d;color:var(--ink);border:0;border-r
   <div class="phase" id="phase">ALTO</div>
   <div class="fps" id="fps"></div>
 </div>
+<div id="sum">
+  <div class="hd"><h2>Riepilogo serie</h2><button id="csv">CSV</button><button id="newset">Nuova serie</button><button id="sumx">Chiudi</button></div>
+  <div id="sumbody"></div>
+</div>
 <div id="edge"></div>
 <div id="tempo"></div>
 <div id="big"></div>
 <div id="warn"></div>
 <div class="bot">
-  <div id="live"></div>
   <div id="rep"></div>
   <div class="btns">
     <button id="flip">Camera posteriore</button>
     <button id="reset">Azzera</button>
     <button id="voice" class="on">Voce</button>
     <button id="motiv" class="on">Motiva</button>
-    <button id="csv">CSV</button>
+    <button id="sumb">Riepilogo</button>
     <button id="atest2">🔊</button>
   </div>
 </div>
@@ -162,7 +189,7 @@ function fppa(hip,knee,ank,midX){
 
 // ---------------- analizzatore (port di SquatAnalyzer) ----------------
 class SquatAnalyzer{
-  constructor(){this.thigh=[];this.state="ALTO";this.reps=0;this.rep=null;this.pend=null;this.hist=[];this.report=[];this.rows=[];this.ema=null;this.tMiss=[];this.lastTempoSay=-9;}
+  constructor(){this.thigh=[];this.state="ALTO";this.reps=0;this.rep=null;this.pend=null;this.hist=[];this.report=[];this.rows=[];this.ema=null;this.tMiss=[];this.lastTempoSay=-9;this.notes=[];}
   smooth(P){ if(!this.ema){this.ema=P.map(p=>p.slice());return this.ema;}
     for(let i=0;i<P.length;i++){this.ema[i][0]=.6*this.ema[i][0]+.4*P[i][0];this.ema[i][1]=.6*this.ema[i][1]+.4*P[i][1];}
     return this.ema; }
@@ -262,7 +289,7 @@ class SquatAnalyzer{
     score=Math.max(score,0);
     this.report=[[`Rep ${this.reps} · punteggio ${score}`,score>=80?1:0],...msgs];
     this.rows.push({rep:this.reps,score,min_depth:d.toFixed(2),fppa_l:r.fl.toFixed(1),fppa_r:r.fr.toFixed(1),
-      knee_ankle:r.ka.toFixed(2),hip_tilt:r.tilt.toFixed(1),shift:r.shift.toFixed(2),stance:r.stance.toFixed(2),
+      knee_ankle:r.ka.toFixed(2),hip_tilt:(r.tilt*r.tiltS).toFixed(1),shift:r.shift.toFixed(2),stance:r.stance.toFixed(2),
       t_down:td.toFixed(2),t_hold:th.toFixed(2),t_up:tu.toFixed(2),t_rest:r.rest!=null?r.rest.toFixed(2):""});
     showBig(this.reps,score,[td,th,tu]);
     const done=cfg.reps>0&&this.reps>=cfg.reps;
@@ -271,16 +298,18 @@ class SquatAnalyzer{
     if(done) parts.push(coach.summary(this.rows));
     else{const mo=coach.after(this.reps,score,say.length); if(mo) parts.push(mo);}
     speak(parts.join(", "));
-    if(done) tempo.stop("SERIE COMPLETATA ✓");
-    renderReport(this.report);
+    this.notes.push(msgs.filter(x=>x[1]===0).map(x=>x[0]).join("; "));
+    if(done){ tempo.stop("SERIE COMPLETATA ✓"); setTimeout(()=>openSummary(),3500); }
   }
 }
 let an=new SquatAnalyzer();
 
 // ---------------- UI ----------------
-function renderReport(rep){
-  const box=$("rep"); box.textContent="";
+let repT=null;
+function renderReport(rep){                   // solo messaggi temporanei (errori, prova audio): spariscono dopo 5 s
+  const box=$("rep"); box.textContent=""; box.style.opacity=1;
   for(const [txt,good] of rep){const d=document.createElement("div");d.className=good===1?"g":good===0?"b":"n";d.textContent=txt;box.appendChild(d);}
+  clearTimeout(repT); if(rep.length) repT=setTimeout(()=>{box.style.opacity=0;setTimeout(()=>{box.textContent="";},400);},5000);
 }
 let bigT=null;
 function showBig(n,score,t){
@@ -385,10 +414,9 @@ function frame(){
   // pannelli
   $("reps").textContent=an.reps; $("phase").textContent=an.state;
   const w=$("warn");
-  if(!m){w.style.display="block";w.textContent="Inquadra tutta la persona (spalle → caviglie)";$("live").textContent="";}
+  if(!m){w.style.display="block";w.textContent="Inquadra tutta la persona (spalle → caviglie)";}
   else{
     w.style.display=m.calibrating?"block":"none"; if(m.calibrating) w.textContent="Calibrazione: resta in piedi fermo…";
-    $("live").textContent=`prof ${fmtS(m.depth)} · FPPA sx ${fmt0(m.fppa_l)}° dx ${fmt0(m.fppa_r)}° · gin/cav ${m.knee_ankle.toFixed(2)} · piedi ${m.stance.toFixed(2)}×`;
   }
   fpsEma=.9*fpsEma+.1*(1000/Math.max(now-tPrev,1)); tPrev=now;
   $("fps").textContent=`${fpsEma.toFixed(0)} fps · ${delegateUsed}\n${W}×${H}`;
@@ -431,17 +459,102 @@ $("file").onchange=async e=>{
   await start("file"); await vid.play();
 };
 $("flip").onclick=async()=>{facing=facing==="user"?"environment":"user";an.ema=null;try{await openCamera();}catch(e){alertMsg(e);}};
-$("reset").onclick=()=>{an=new SquatAnalyzer();renderReport([]);clearTimeout(bigT);$("big").className="";$("tcur")&&($("tcur").style.display="");tempo.reset();coach.reset();};
+$("reset").onclick=()=>{$("sum").style.display="none";an=new SquatAnalyzer();renderReport([]);clearTimeout(bigT);$("big").className="";$("tcur")&&($("tcur").style.display="");tempo.reset();coach.reset();};
 $("atest").onclick=testAudio; $("atest2").onclick=testAudio;
 $("voice").onclick=e=>{voiceOn=!voiceOn;e.target.classList.toggle("on",voiceOn);if(voiceOn)speak("voce attiva");};
 $("csv").onclick=()=>{
   if(!an.rows.length){renderReport([["Nessuna ripetizione da esportare",2]]);return;}
-  const keys=Object.keys(an.rows[0]), txt=[keys.join(","),...an.rows.map(r=>keys.map(k=>r[k]).join(","))].join("\n");
+  const q=v=>/[",;\n]/.test(String(v))?`"${String(v).replaceAll('"','""')}"`:v;
+  const keys=Object.keys(an.rows[0]), txt=[[...keys,"note"].join(","),...an.rows.map((r,i)=>[...keys.map(k=>q(r[k])),q(an.notes[i]||"")].join(","))].join("\n");
   const blob=new Blob([txt],{type:"text/csv"}), name=`squat_${new Date().toLocaleDateString("it-IT").replaceAll("/","-")}.csv`;
   const file=new File([blob],name,{type:"text/csv"});
   if(navigator.canShare?.({files:[file]})) navigator.share({files:[file]}).catch(()=>{});
   else{const a=document.createElement("a");a.href=URL.createObjectURL(blob);a.download=name;a.click();}
 };
+// ---------------- riepilogo con grafici (SVG inline, offline) ----------------
+const C_SX="#e68000", C_DX="#2f8cff", C_ONE="#2f8cff", C_GRID="#24303c", C_REF="#9aa7b4";
+const thighDeg=d=>deg(Math.acos(Math.max(-1,Math.min(1,+d))));          // 90° = coscia parallela
+function svgChart(card,o){ pendingCharts.push([card,o]); }
+function drawChart(card,{n,series,yMin,yMax,refs=[],band=null,bars=false,zero=null,fmt=v=>v.toFixed(1),unit="",h=150}){
+  const W=Math.max(280,card.clientWidth-20), L=34, R=bars?8:38, T=8, B=22, pw=W-L-R, ph=h-T-B;
+  const lo=Math.min(yMin,...series.flatMap(s=>s.v.filter(Number.isFinite))), hi=Math.max(yMax,...series.flatMap(s=>s.v.filter(Number.isFinite)));
+  const y=v=>T+ph*(1-(v-lo)/((hi-lo)||1)), x=i=>L+pw*(n===1?.5:(bars?(i+.5)/n:i/(n-1)));
+  let g="";
+  for(const k of [0,.5,1]){const v=lo+(hi-lo)*k; g+=`<line x1="${L}" x2="${W-R}" y1="${y(v)}" y2="${y(v)}" stroke="${C_GRID}"/><text x="${L-5}" y="${y(v)+4}" text-anchor="end">${fmt(v)}</text>`;}
+  if(band) g+=`<rect x="${L}" width="${pw}" y="${y(band[1])}" height="${Math.max(0,y(band[0])-y(band[1]))}" fill="#9aa7b4" opacity=".12"/>`;
+  const step=Math.ceil(n/12);
+  for(let i=0;i<n;i+=step) g+=`<text x="${x(i)}" y="${h-6}" text-anchor="middle">${i+1}</text>`;
+  if(bars){ const s=series[0], bw=Math.max(4,Math.min(28,pw/n-4)), z=y(zero??Math.max(lo,0));
+    s.v.forEach((v,i)=>{ if(!Number.isFinite(v)) return; const y1=y(v), top=Math.min(y1,z), hh=Math.max(1,Math.abs(z-y1));
+      g+=`<rect x="${x(i)-bw/2}" y="${top}" width="${bw}" height="${hh}" rx="${Math.min(4,bw/2)}" fill="${s.c}"/>`; }); }
+  else for(const s of series){ const pts=s.v.map((v,i)=>Number.isFinite(v)?`${x(i)},${y(v)}`:null).filter(Boolean);
+    g+=`<polyline points="${pts.join(" ")}" fill="none" stroke="${s.c}" stroke-width="2" stroke-linejoin="round"/>`;
+    s.v.forEach((v,i)=>{ if(Number.isFinite(v)) g+=`<circle cx="${x(i)}" cy="${y(v)}" r="4" fill="${s.c}" stroke="#151c24" stroke-width="2"/>`; });
+    const li=s.v.length-1; if(Number.isFinite(s.v[li])) g+=`<text x="${x(li)+8}" y="${y(s.v[li])+4}" style="fill:#eef2f6">${s.name}</text>`; }
+  for(const r of refs) g+=`<line x1="${L}" x2="${W-R}" y1="${y(r.v)}" y2="${y(r.v)}" stroke="${C_REF}" stroke-width="1.5" stroke-dasharray="5 4"/>`+
+    (r.label?`<text x="${W-R-2}" y="${y(r.v)-4}" text-anchor="end" style="fill:#d5dde6">${r.label}</text>`:"");
+  g+=`<line id="hv" x1="0" x2="0" y1="${T}" y2="${T+ph}" stroke="#eef2f6" stroke-width="1" opacity="0"/>`;
+  const svg=document.createElementNS("http://www.w3.org/2000/svg","svg"); svg.setAttribute("viewBox",`0 0 ${W} ${h}`); svg.innerHTML=g;
+  card.appendChild(svg);
+  // tocco/hover: valore della rep più vicina nell'intestazione
+  const out=card.querySelector("h3 span"), base=out.textContent, hv=svg.querySelector("#hv");
+  const pick=e=>{ const r=svg.getBoundingClientRect(), px=(e.clientX-r.left)*W/r.width;
+    let i=Math.round(bars?(px-L)/pw*n-.5:(px-L)/pw*(n-1)); i=Math.max(0,Math.min(n-1,i));
+    hv.setAttribute("x1",x(i));hv.setAttribute("x2",x(i));hv.setAttribute("opacity",.5);
+    out.textContent=`Rep ${i+1}: `+series.map(s=>(series.length>1?s.name+" ":"")+(Number.isFinite(s.v[i])?fmt(s.v[i])+unit:"–")).join(" · "); };
+  svg.addEventListener("pointermove",pick); svg.addEventListener("pointerdown",pick);
+  svg.addEventListener("pointerleave",()=>{out.textContent=base;hv.setAttribute("opacity",0);});
+}
+function card(parent,title,sub,info=""){
+  const c=document.createElement("div"); c.className="card";
+  c.innerHTML=`<h3>${title}<span>${info}</span></h3>${sub?`<div class="sub">${sub}</div>`:""}`; parent.appendChild(c); return c;
+}
+let pendingCharts=[];
+function openSummary(){
+  pendingCharts=[];
+  const rows=an.rows, n=rows.length, body=$("sumbody"), T=cfg.tempo; $("sum").style.display="block"; body.innerHTML="";
+  if(!n){ body.innerHTML='<p style="color:var(--mut)">Nessuna ripetizione registrata.</p>'; return; }
+  const num=k=>rows.map(r=>r[k]===""?NaN:+r[k]), avg=a=>{const f=a.filter(Number.isFinite);return f.length?f.reduce((x,y)=>x+y,0)/f.length:NaN;};
+  const sc=num("score"), ang=rows.map(r=>thighDeg(r.min_depth)), td=num("t_down"), th=num("t_hold"), tu=num("t_up"), rest=num("t_rest");
+  const fl=num("fppa_l"), fr=num("fppa_r"), sh=num("shift"), tl=num("hip_tilt");
+  const tg=T.on?`${T.down}-${T.hold}-${T.up}`:"libero";
+  body.innerHTML=`<div class="tiles">
+    <div class="tile"><div class="v">${n}${cfg.reps>0?`<small style="font-size:16px;color:var(--mut)">/${cfg.reps}</small>`:""}</div><div class="k">ripetizioni</div></div>
+    <div class="tile"><div class="v">${avg(sc).toFixed(0)}</div><div class="k">punteggio medio</div></div>
+    <div class="tile"><div class="v">${sc.filter(v=>v>=80).length}</div><div class="k">rep pulite (≥ 80)</div></div>
+    <div class="tile"><div class="v">${avg(ang).toFixed(0)}°</div><div class="k">angolo coscia medio (parallelo ≥ 84°)</div></div>
+    <div class="tile"><div class="v" style="font-size:22px">${avg(td).toFixed(1)}-${avg(th).toFixed(1)}-${avg(tu).toFixed(1)}</div><div class="k">tempo medio ↓▪↑ s · obiettivo ${tg}</div></div>
+  </div><div class="grid" id="sgrid"></div>`;
+  const G=$("sgrid");
+  svgChart(card(G,"Punteggio",null,`media ${avg(sc).toFixed(0)}`),{n,series:[{name:"punti",v:sc,c:C_ONE}],yMin:0,yMax:100,bars:true,zero:0,refs:[{v:80,label:"80 buona"}],fmt:v=>v.toFixed(0)});
+  svgChart(card(G,"Profondità","angolo coscia dalla verticale (90° = coscia orizzontale); il punteggio considera parallelo da 84°",`media ${avg(ang).toFixed(0)}°`),
+    {n,series:[{name:"angolo",v:ang,c:C_ONE}],yMin:40,yMax:100,bars:true,zero:Math.min(40,...ang),refs:[{v:thighDeg(DEPTH_PARALLEL),label:"parallelo"},{v:thighDeg(DEPTH_HALF),label:"mezzo"}],fmt:v=>v.toFixed(0),unit:"°"});
+  const cf=card(G,"Ginocchia (FPPA)","deviazione verso l'interno; oltre 10° = valgismo",`max sx ${Math.max(...fl).toFixed(0)}° · dx ${Math.max(...fr).toFixed(0)}°`);
+  cf.insertAdjacentHTML("beforeend",`<div class="lg"><span><i style="background:${C_SX}"></i>sinistro</span><span><i style="background:${C_DX}"></i>destro</span></div>`);
+  svgChart(cf,{n,series:[{name:"sx",v:fl,c:C_SX},{name:"dx",v:fr,c:C_DX}],yMin:-5,yMax:15,refs:[{v:10,label:"10° soglia"}],fmt:v=>v.toFixed(0),unit:"°"});
+  for(const [nm,v,t] of [["Discesa",td,T.down],["Fermo in basso",th,T.hold],["Salita",tu,T.up]]){
+    const tol=Math.max(.6,.35*t), on=T.on&&t>0;
+    svgChart(card(G,`Tempo · ${nm}`,on?`obiettivo ${t} s (fascia ±${tol.toFixed(1)} s)`:"",`media ${avg(v).toFixed(1)} s`),
+      {n,series:[{name:nm,v,c:C_ONE}],yMin:0,yMax:Math.max(on?t+tol:1,1),bars:true,zero:0,band:on?[Math.max(0,t-tol),t+tol]:null,refs:on?[{v:t,label:`${t} s`}]:[],unit:" s",h:130});
+  }
+  svgChart(card(G,"Simmetria · carico laterale","bacino rispetto alle caviglie, in larghezze spalle: + = verso sinistra, − = verso destra",`media ${avg(sh).toFixed(2)}`),
+    {n,series:[{name:"carico",v:sh,c:C_ONE}],yMin:-.2,yMax:.2,bars:true,zero:0,band:[-.12,.12],refs:[{v:0}],fmt:v=>v.toFixed(2),h:130});
+  svgChart(card(G,"Simmetria · bacino","inclinazione max: + = anca sinistra più bassa; fascia ±6° = ok",`media ${avg(tl).toFixed(1)}°`),
+    {n,series:[{name:"bacino",v:tl,c:C_ONE}],yMin:-8,yMax:8,bars:true,zero:0,band:[-6,6],refs:[{v:0}],fmt:v=>v.toFixed(0),unit:"°",h:130});
+  // tabella
+  const f1=v=>Number.isFinite(v)?v.toFixed(1):"–", f0=v=>Number.isFinite(v)?v.toFixed(0):"–", f2=v=>Number.isFinite(v)?v.toFixed(2):"–";
+  let t=`<div class="tw"><table><tr><th>Rep</th><th>Punti</th><th>Coscia °</th><th>FPPA sx</th><th>FPPA dx</th><th>↓ s</th><th>▪ s</th><th>↑ s</th><th>Pausa s</th><th>Carico</th><th>Bacino °</th><th class="l">Note</th></tr>`;
+  rows.forEach((r,i)=>{ t+=`<tr><td>${r.rep}</td><td>${r.score}</td><td>${f0(ang[i])}</td><td>${f0(fl[i])}</td><td>${f0(fr[i])}</td><td>${f1(td[i])}</td><td>${f1(th[i])}</td><td>${f1(tu[i])}</td><td>${f1(rest[i])}</td><td>${f2(sh[i])}</td><td>${f1(tl[i])}</td><td class="l">${(an.notes[i]||"").replace(/[<>&]/g,"")}</td></tr>`; });
+  t+=`<tr class="avg"><td>Media</td><td>${f0(avg(sc))}</td><td>${f0(avg(ang))}</td><td>${f0(avg(fl))}</td><td>${f0(avg(fr))}</td><td>${f1(avg(td))}</td><td>${f1(avg(th))}</td><td>${f1(avg(tu))}</td><td>${f1(avg(rest))}</td><td>${f2(avg(sh))}</td><td>${f1(avg(tl))}</td><td></td></tr></table></div>`;
+  body.insertAdjacentHTML("beforeend",t);
+  // grafici disegnati dopo il layout, con la larghezza reale delle card
+  requestAnimationFrame(()=>{ for(const [c,o] of pendingCharts) drawChart(c,o); pendingCharts=[]; });
+}
+let sumRT=null;
+window.addEventListener("resize",()=>{ if($("sum").style.display==="block"){clearTimeout(sumRT);sumRT=setTimeout(openSummary,200);} });
+$("sumb").onclick=openSummary; $("sumx").onclick=()=>{$("sum").style.display="none";};
+$("newset").onclick=()=>{$("sum").style.display="none";$("reset").onclick();};
+
 // ---------------- serie e ritmo ----------------
 const cfg={reps:10,tempo:{down:3,hold:1,up:2,rest:1,on:true}};
 const IDS={reps:"s_reps",down:"s_down",hold:"s_hold",up:"s_up",rest:"s_rest"};

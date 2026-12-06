@@ -1,6 +1,6 @@
 // Service worker Squat coach: precache di app, MediaPipe (JS + wasm) e modelli -> funziona offline.
 // Dopo ogni modifica ai file cambia VERSION, altrimenti i telefoni restano sulla versione in cache.
-const VERSION = "squat-v5";
+const VERSION = "squat-v6";
 const CORE = [
   "./",
   "./index.html",

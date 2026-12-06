@@ -25,7 +25,12 @@ dall'icona in Home funziona anche in modalità aereo.
   serie di rep perfette (3, 5, 10…), metà serie, "ultime tre / ancora due / dai, ancora una", riepilogo finale
   (rep, rep pulite, punteggio medio). Priorità: numero > correzioni > motivazione, in un'unica frase (niente sovrapposizioni)
 - Camera frontale (specchiata) o posteriore; in alternativa analisi di un video della Galleria
-- Export CSV (foglio di condivisione iOS), con tempi discesa/basso/salita/pausa
+- Durante la serie niente testo di dettaglio a schermo: solo scheletro, metronomo, numero grande con i tempi e gli avvisi di inquadratura
+- **Riepilogo serie** (si apre da solo a fine serie, o col tasto "Riepilogo"): riquadri con rep, punteggio medio, rep pulite,
+  angolo coscia medio e tempo medio; grafici SVG offline (punteggio, profondità come angolo coscia, FPPA sx/dx con soglia 10°,
+  tempi discesa/fermo/salita con obiettivo e fascia di tolleranza, carico laterale, inclinazione bacino); tocca un grafico per il valore
+  della singola rep; tabella con tutte le rep, note sugli errori e riga delle medie. Da qui: CSV e "Nuova serie"
+- Export CSV (foglio di condivisione iOS), con tempi discesa/basso/salita/pausa e note
 - **Nessun video viene registrato o salvato**: i fotogrammi sono analizzati al volo in memoria e scartati; restano solo i numeri (CSV su richiesta) e le impostazioni (localStorage)
 - Scheletro: testa = cerchio sul naso, collo naso → centro spalle, niente occhi/orecchie,
   lato sinistro arancio, destro blu; ginocchio verde/rosso secondo il FPPA, linea tratteggiata anca-caviglia
