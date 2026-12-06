@@ -107,6 +107,7 @@ select{font:16px system-ui;background:#22303d;color:var(--ink);border:0;border-r
     <button id="flip">Camera posteriore</button>
     <button id="reset">Azzera</button>
     <button id="voice" class="on">Voce</button>
+    <button id="motiv" class="on">Motiva</button>
     <button id="csv">CSV</button>
   </div>
 </div>
@@ -229,7 +230,11 @@ class SquatAnalyzer{
       t_down:td.toFixed(2),t_hold:th.toFixed(2),t_up:tu.toFixed(2),t_rest:r.rest!=null?r.rest.toFixed(2):""});
     showBig(this.reps,score,[td,th,tu]);
     const done=cfg.reps>0&&this.reps>=cfg.reps;
-    speak(`${this.reps}${say.length?", "+say.slice(0,2).join(", "):""}${done?". Serie completata":""}`);
+    // priorità: numero della rep > correzioni > motivazione (tutto in un'unica frase, niente sovrapposizioni)
+    const parts=[String(this.reps),...say.slice(0,2)];
+    if(done) parts.push(coach.summary(this.rows));
+    else{const mo=coach.after(this.reps,score,say.length); if(mo) parts.push(mo);}
+    speak(parts.join(", "));
     if(done) tempo.stop("SERIE COMPLETATA ✓");
     renderReport(this.report);
   }
@@ -352,11 +357,11 @@ $("go").onclick=()=>start("camera");
 $("file").onchange=async e=>{
   const f=e.target.files[0]; if(!f) return;
   if(stream){stream.getTracks().forEach(t=>t.stop());stream=null;}
-  vid.srcObject=null; vid.src=URL.createObjectURL(f); vid.loop=true; an=new SquatAnalyzer(); renderReport([]); $("big").className="";
+  vid.srcObject=null; vid.src=URL.createObjectURL(f); vid.loop=true; an=new SquatAnalyzer(); renderReport([]); $("big").className=""; coach.reset();
   await start("file"); await vid.play();
 };
 $("flip").onclick=async()=>{facing=facing==="user"?"environment":"user";an.ema=null;try{await openCamera();}catch(e){alertMsg(e);}};
-$("reset").onclick=()=>{an=new SquatAnalyzer();renderReport([]);clearTimeout(bigT);$("big").className="";$("tcur")&&($("tcur").style.display="");tempo.reset();};
+$("reset").onclick=()=>{an=new SquatAnalyzer();renderReport([]);clearTimeout(bigT);$("big").className="";$("tcur")&&($("tcur").style.display="");tempo.reset();coach.reset();};
 $("voice").onclick=e=>{voiceOn=!voiceOn;e.target.classList.toggle("on",voiceOn);if(voiceOn)speak("voce attiva");};
 $("csv").onclick=()=>{
   if(!an.rows.length){renderReport([["Nessuna ripetizione da esportare",2]]);return;}
@@ -401,7 +406,7 @@ const tempo={
     const el=$("tlab"), cur=$("tcur");
     if(now<this.t0){const c=Math.ceil(this.t0-now); el.textContent=`Pronti… ${c}`; cur.style.left="0";
       if(c!==this.lastPh){this.lastPh=c;beep(520,90);} return;}
-    if(this.state==="prep"){this.state="run";this.lastPh=-1;}
+    if(this.state==="prep"){this.state="run";this.lastPh=-1;coach.go();}
     const ph=this.phases(), tot=ph.reduce((a,p)=>a+p[1],0), x=(now-this.t0)%tot; let acc=0;
     for(let i=0;i<ph.length;i++){ if(x<acc+ph[i][1]){
         cur.style.left=(100*x/tot)+"%"; el.textContent=`${ph[i][0]} ${(acc+ph[i][1]-x).toFixed(1)}`;
@@ -409,6 +414,56 @@ const tempo={
         break; } acc+=ph[i][1]; }
   }
 };
+
+// ---------------- motivazione vocale (offline, speechSynthesis) ----------------
+const coach={
+  on:true, streak:0, last:"",
+  P:{
+    good:["Ottima!","Perfetta!","Così!","Pulita!","Grande!","Così si fa!","Bella rep!","Controllo perfetto!","Spettacolo!","Ottimo ritmo!","Precisa!","Continua così!"],
+    ok:["Forza, la prossima meglio!","Dai, concentrati!","Tieni duro!","Ci sei, sistemiamo la prossima!","Respira e riparti!"],
+    start:["Si parte! Forza!","Via! Prima rep!","Andiamo!"],
+    half:["Metà serie, ottimo lavoro!","Sei a metà, tieni il ritmo!","Metà fatta, continua così!"],
+    left3:["Ultime tre!","Ne mancano tre, forza!","Tre alla fine, dai!"],
+    left2:["Ancora due!","Ultime due, spingi!","Due, ci sei quasi!"],
+    left1:["Dai, ancora una!","L'ultima, la più bella!","Ultima, tutto quello che hai!"],
+    streak3:["Tre perfette di fila!","Tre di fila, ottimo!"],
+    streak5:["Cinque perfette di fila, sei una macchina!","Cinque di fila, che tecnica!"],
+    streakN:["Serie di rep perfette, continua!","Ancora perfetta, impressionante!"]
+  },
+  bag:{},
+  pick(k){                                   // sacchetto mescolato: nessuna ripetizione finché non li usa tutti
+    let b=this.bag[k]; if(!b||!b.length){b=this.bag[k]=[...this.P[k]].sort(()=>Math.random()-.5);
+      if(b.length>1&&b[b.length-1]===this.last) b.unshift(b.pop());}
+    return this.last=b.pop();
+  },
+  reset(){this.streak=0;this.bag={};},
+  go(){ if(this.on&&voiceOn) speak(this.pick("start")); },
+  after(n,score,nCorr){
+    if(!this.on) return "";
+    this.streak=score>=80?this.streak+1:0;
+    const left=cfg.reps>0?cfg.reps-n:-1;
+    let cue="";
+    if(left===1) cue=this.pick("left1"); else if(left===2) cue=this.pick("left2"); else if(left===3) cue=this.pick("left3");
+    else if(cfg.reps>=8&&n===Math.floor(cfg.reps/2)) cue=this.pick("half");
+    if(nCorr) return nCorr<2?cue:"";        // con correzioni: al massimo il conteggio finale
+    if(this.streak>=3&&(this.streak===3||this.streak===5||this.streak%5===0))
+      return [this.pick(this.streak===3?"streak3":this.streak===5?"streak5":"streakN"),cue].filter(Boolean).join(" ");
+    if(cue) return cue;
+    if(score>=80) return Math.random()<.7?this.pick("good"):"";   // non a ogni rep, per non stancare
+    return this.pick("ok");
+  },
+  summary(rows){
+    const n=rows.length, good=rows.filter(r=>r.score>=80).length, avg=Math.round(rows.reduce((a,r)=>a+r.score,0)/Math.max(n,1));
+    if(!this.on) return "Serie completata";
+    const end=avg>=85?"Ottimo lavoro!":avg>=70?"Buon lavoro, recupera bene.":"Serie chiusa, la prossima curiamo la tecnica.";
+    return `Serie completata! ${n} ripetizioni, ${good} pulite, punteggio medio ${avg}. ${end}`;
+  }
+};
+try{const mv=localStorage.getItem("squat_motiv"); if(mv!=null) coach.on=mv==="1";}catch(e){}
+$("motiv").classList.toggle("on",coach.on);
+$("motiv").onclick=e=>{coach.on=!coach.on;e.target.classList.toggle("on",coach.on);
+  try{localStorage.setItem("squat_motiv",coach.on?"1":"0");}catch(_){}
+  if(coach.on) speak("motivazione attiva");};
 
 // ---------------- offline (service worker) ----------------
 const MODELS=["lite","full","heavy"];

@@ -16,6 +16,9 @@ dall'icona in Home funziona anche in modalità aereo.
 - Sotto il numero grande: tempi reali della rep (↓ discesa, ▪ basso, ↑ salita), verdi se entro ±30% (min 0,5 s) dal ritmo impostato, gialli se fuori; la voce dice "scendi più lento" ecc.
 - Numero della ripetizione **grande al centro** a ogni squat completato (es. 7/10; verde ≥ 80 punti, rosso sotto), poi resta tenue
 - Voce in italiano (numero della rep + 1-2 correzioni), schermo sempre acceso (Wake Lock)
+- **Motivazione vocale** (tasto "Motiva", offline): frasi varie sulle rep buone (non a ogni rep, mai la stessa due volte di fila),
+  serie di rep perfette (3, 5, 10…), metà serie, "ultime tre / ancora due / dai, ancora una", riepilogo finale
+  (rep, rep pulite, punteggio medio). Priorità: numero > correzioni > motivazione, in un'unica frase (niente sovrapposizioni)
 - Camera frontale (specchiata) o posteriore; in alternativa analisi di un video della Galleria
 - Export CSV (foglio di condivisione iOS), con tempi discesa/basso/salita/pausa
 - **Nessun video viene registrato o salvato**: i fotogrammi sono analizzati al volo in memoria e scartati; restano solo i numeri (CSV su richiesta) e le impostazioni (localStorage)
