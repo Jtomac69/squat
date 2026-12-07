@@ -14,7 +14,7 @@ dall'icona in Home funziona anche in modalità aereo.
 - All'avvio: numero di ripetizioni della serie e ritmo (discesa / fermo in basso / salita / pausa in piedi, secondi; ricordati sul telefono)
 - **Metronomo visivo** in alto, leggibile a 3 m: fase grande (GIÙ / FERMO / SU / PAUSA) col suo colore, conto alla rovescia in secondi,
   barra che si riempie con una tacca per secondo, mini-barra dell'intero ciclo e **bordo dello schermo** del colore della fase.
-  Bip a ogni cambio di fase e tic leggero a ogni secondo. Parte dopo la calibrazione (3 s "PRONTI"), si ferma a serie completata
+  Bip a ogni cambio di fase e tic a ogni secondo: **spenti di default**, si attivano col tasto "Bip". Parte dopo la calibrazione (3 s "PRONTI"), si ferma a serie completata
 - Sotto il numero grande: tempi reali della rep (↓ discesa, ▪ basso, ↑ salita), verdi se entro ±35% (min 0,6 s) dal ritmo impostato, gialli se fuori.
   La voce corregge il ritmo solo se è fuori per 2 rep di fila nello stesso verso, al massimo una volta ogni 3 rep.
 - Misura dei tempi: attraversamenti al 10% e 90% dell'escursione della profondità, durata stimata come (t90−t10)/0,62
@@ -95,6 +95,11 @@ La cache si perde se elimini l'icona o cancelli i dati del sito (Impostazioni �
 - L'app imposta la sessione audio su *playback* (`navigator.audioSession`), quindi suona anche con l'interruttore silenzioso attivo.
 - Se non senti niente: alza il volume **mentre l'app suona** (volume contenuti, non suoneria), disattiva Full Immersion/modalità silenziosa,
   controlla Impostazioni → Accessibilità → Contenuto letto ad alta voce → Voci → Italiano (scarica una voce se manca), poi chiudi e riapri l'app.
+
+## Video bloccato
+Su iOS l'avvio dell'audio (bip del metronomo, voce) può mettere in pausa il video della camera: l'immagine si ferma mentre la barra
+continua. Un watchdog riprende il video entro ~1 s e, se la traccia della camera si è fermata, la riapre (in alto a destra compare
+"riavvii N"). Se succede spesso: tasto Voce spento come prova, e segnala il numero di riavvii.
 
 ## Uso
 - "Avvia camera" → consenti la camera, oppure "analizza un video" dalla Galleria.

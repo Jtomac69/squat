@@ -145,6 +145,7 @@ select{font:16px system-ui;background:#22303d;color:var(--ink);border:0;border-r
     <button id="reset">Azzera</button>
     <button id="voice" class="on">Voce</button>
     <button id="motiv" class="on">Motiva</button>
+    <button id="beepb">Bip</button>
     <button id="sumb">Riepilogo</button>
     <button id="atest2">🔊</button>
   </div>
@@ -356,7 +357,7 @@ function speak(txt){
 }
 function testAudio(){
   audio.unlock();
-  const was=voiceOn; voiceOn=true; beep(880,180); speak("Audio attivo. Uno, due, tre."); voiceOn=was;
+  const was=voiceOn; voiceOn=true; beep(880,180,.25,true); speak("Audio attivo. Uno, due, tre."); voiceOn=was;
   const out=$("start").style.display==="none"?null:$("msg");
   setTimeout(()=>{ const t="Prova audio: "+audio.info(); if(out) out.textContent=t; else renderReport([[t,2]]); },700);
 }
@@ -394,8 +395,9 @@ function frame(){
   if(!running) return;
   requestAnimationFrame(frame);
   tempo.tick(performance.now()/1000, an.thigh.length>=45);
+  watchdog(performance.now());
   if(vid.readyState<2||vid.currentTime===lastVT) return;
-  lastVT=vid.currentTime;
+  lastVT=vid.currentTime; lastFrameT=performance.now();
   const W=vid.videoWidth,H=vid.videoHeight;
   if(cv.width!==W||cv.height!==H){cv.width=W;cv.height=H;}
   const mirror=facing==="user" && !!stream;
@@ -419,7 +421,7 @@ function frame(){
     w.style.display=m.calibrating?"block":"none"; if(m.calibrating) w.textContent="Calibrazione: resta in piedi fermo…";
   }
   fpsEma=.9*fpsEma+.1*(1000/Math.max(now-tPrev,1)); tPrev=now;
-  $("fps").textContent=`${fpsEma.toFixed(0)} fps · ${delegateUsed}\n${W}×${H}`;
+  $("fps").textContent=`${fpsEma.toFixed(0)} fps · ${delegateUsed}${wdCount?` · riavvii ${wdCount}`:""}\n${W}×${H}`;
 }
 
 // ---------------- setup ----------------
@@ -430,10 +432,26 @@ async function initModel(){
   try{landmarker=await PoseLandmarker.createFromOptions(vision,opts("GPU"));delegateUsed="GPU";}
   catch(e){console.warn("GPU non disponibile, uso CPU",e);landmarker=await PoseLandmarker.createFromOptions(vision,opts("CPU"));delegateUsed="CPU";}
 }
+// iOS: quando parte l'audio (bip del metronomo, voce) il sistema può mettere in pausa il <video> della camera
+// o "silenziare" la traccia: l'immagine si blocca mentre la barra continua. Il watchdog riprende il video
+// e, se non basta, riapre la camera.
+let lastFrameT=0, wdPlayT=0, wdReopenT=0, wdCount=0, reopening=false;
+function watchdog(now){
+  if(!running||!stream||reopening) return;
+  const tr=stream.getVideoTracks()[0], stalled=now-lastFrameT>1000;
+  if((vid.paused||stalled) && now-wdPlayT>400){ wdPlayT=now; vid.play().catch(()=>{}); }
+  if((tr?.readyState==="ended" || (stalled&&now-lastFrameT>3000)) && now-wdReopenT>4000){
+    wdReopenT=now; wdCount++; reopening=true;
+    openCamera().catch(e=>console.warn("riapertura camera",e)).finally(()=>{reopening=false;lastFrameT=performance.now();});
+  }
+}
+vid.addEventListener("pause",()=>{ if(running&&stream) vid.play().catch(()=>{}); });
+document.addEventListener("visibilitychange",()=>{ if(document.visibilityState==="visible"&&running&&stream){ lastFrameT=performance.now(); vid.play().catch(()=>{}); } });
 async function openCamera(){
   if(stream) stream.getTracks().forEach(t=>t.stop());
   stream=await navigator.mediaDevices.getUserMedia({audio:false,video:{facingMode:facing,width:{ideal:1280},height:{ideal:720},frameRate:{ideal:30}}});
-  vid.srcObject=stream; vid.removeAttribute("src"); await vid.play();
+  vid.srcObject=stream; vid.removeAttribute("src"); await vid.play(); lastFrameT=performance.now();
+  const tr=stream.getVideoTracks()[0]; if(tr) tr.onunmute=()=>vid.play().catch(()=>{});
   $("flip").textContent=facing==="user"?"Camera posteriore":"Camera frontale";
 }
 let wakeLock=null;
@@ -567,7 +585,11 @@ function readCfg(){
   try{localStorage.setItem("squat_cfg",JSON.stringify({reps:cfg.reps,...cfg.tempo}));}catch(e){}
 }
 // metronomo: GIÙ -> BASSO -> SU -> PAUSA, parte a fine calibrazione con 3 s di preparazione
-function beep(f,ms,gain=.25){ if(!voiceOn) return; try{
+// bip del metronomo: spenti di default (scelta salvata sul telefono)
+let beepOn=false; try{beepOn=localStorage.getItem("squat_beep")==="1";}catch(e){}
+$("beepb").classList.toggle("on",beepOn);
+$("beepb").onclick=e=>{beepOn=!beepOn;e.target.classList.toggle("on",beepOn);try{localStorage.setItem("squat_beep",beepOn?"1":"0");}catch(_){}};
+function beep(f,ms,gain=.25,force=false){ if(!voiceOn||(!beepOn&&!force)) return; try{
   const actx=audio.ctx; if(!actx) return; if(actx.state!=="running") actx.resume().catch(()=>{});
   const o=actx.createOscillator(), g=actx.createGain(); o.frequency.value=f; o.connect(g); g.connect(actx.destination);
   const t=actx.currentTime; g.gain.setValueAtTime(gain,t); g.gain.exponentialRampToValueAtTime(.001,t+ms/1000); o.start(t); o.stop(t+ms/1000);
